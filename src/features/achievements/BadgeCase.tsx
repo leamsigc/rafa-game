@@ -7,6 +7,7 @@ import {
   BADGE_RARITY_META,
   BadgeDef,
 } from "./badgeCaseData";
+import { useT } from "../i18n/I18nContext";
 
 interface BadgeCaseProps {
   stats: PetStats;
@@ -26,6 +27,7 @@ interface BadgeCaseProps {
  * requirement, and live progress toward it.
  */
 export const BadgeCase: React.FC<BadgeCaseProps> = ({ stats, earned, pinned, onPin }) => {
+  const t = useT();
   const earnedSet = new Set(earned);
   const earnedCount = BADGE_CASE.filter((b) => earnedSet.has(b.id)).length;
   const pinnedBadge = pinned ? BADGE_CASE.find((b) => b.id === pinned) : undefined;
@@ -36,10 +38,10 @@ export const BadgeCase: React.FC<BadgeCaseProps> = ({ stats, earned, pinned, onP
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-xs font-black uppercase tracking-wider text-[#386641] flex items-center gap-1.5">
           <Trophy className="w-3.5 h-3.5 text-amber-500" />
-          Badge Case ({earnedCount}/{BADGE_CASE.length})
+          {t("Badge Case ({earned}/{total})", { earned: earnedCount, total: BADGE_CASE.length })}
         </h4>
         <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-[#386641]/10 text-[#386641]/80 border border-[#386641]/15">
-          Skill Tree Milestones
+          {t("Skill Tree Milestones")}
         </span>
       </div>
 
@@ -66,15 +68,15 @@ export const BadgeCase: React.FC<BadgeCaseProps> = ({ stats, earned, pinned, onP
           </div>
           <div className="min-w-0">
             <p className="text-[10px] font-black uppercase tracking-widest text-[#A7C957]">
-              Pinned Emblem
+              {t("Pinned Emblem")}
             </p>
             <h5 className="text-sm font-black text-white truncate">
-              {pinnedBadge ? pinnedBadge.name : "Nothing pinned yet"}
+              {pinnedBadge ? t(pinnedBadge.name) : t("Nothing pinned yet")}
             </h5>
             <p className="text-[11px] font-bold text-[#F2E8CF]/75 leading-snug mt-0.5">
               {pinnedBadge
-                ? pinnedBadge.description
-                : "Earn a skill-tree badge below, then pin it to showcase it beside your name."}
+                ? t(pinnedBadge.description)
+                : t("Earn a skill-tree badge below, then pin it to showcase it beside your name.")}
             </p>
           </div>
         </div>
@@ -106,6 +108,7 @@ interface BadgeSlotProps {
 }
 
 const BadgeSlot: React.FC<BadgeSlotProps> = ({ badge, stats, isEarned, isPinned, onPin }) => {
+  const t = useT();
   const meta = BADGE_RARITY_META[badge.rarity];
   const prog = badge.progress(stats);
   const pct = Math.min(100, Math.round((prog.current / Math.max(1, prog.goal)) * 100));
@@ -141,14 +144,14 @@ const BadgeSlot: React.FC<BadgeSlotProps> = ({ badge, stats, isEarned, isPinned,
                 isEarned ? "text-[#386641]" : "text-[#386641]/55"
               }`}
             >
-              {badge.name}
+              {t(badge.name)}
             </h5>
             <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full border ${meta.chip}`}>
-              {meta.label}
+              {t(meta.label)}
             </span>
           </div>
           <p className="text-[9px] font-bold text-[#386641]/60 leading-tight mt-0.5">
-            {isEarned ? badge.description : badge.requirement}
+            {isEarned ? t(badge.description) : t(badge.requirement)}
           </p>
 
           {/* Progress bar for locked badges */}
@@ -165,7 +168,7 @@ const BadgeSlot: React.FC<BadgeSlotProps> = ({ badge, stats, isEarned, isPinned,
                   <Lock className="w-2.5 h-2.5" /> {prog.current}/{prog.goal}
                 </span>
                 <span className="text-[9px] font-black text-amber-700 flex items-center gap-0.5">
-                  <Coins className="w-2.5 h-2.5" /> {reward} on unlock
+                  <Coins className="w-2.5 h-2.5" /> {t("{reward} on unlock", { reward })}
                 </span>
               </div>
             </div>
@@ -185,11 +188,11 @@ const BadgeSlot: React.FC<BadgeSlotProps> = ({ badge, stats, isEarned, isPinned,
         >
           {isPinned ? (
             <>
-              <Pin className="w-3 h-3" /> Pinned to profile
+              <Pin className="w-3 h-3" /> {t("Pinned to profile")}
             </>
           ) : (
             <>
-              <PinOff className="w-3 h-3" /> Pin this badge
+              <PinOff className="w-3 h-3" /> {t("Pin this badge")}
             </>
           )}
         </button>

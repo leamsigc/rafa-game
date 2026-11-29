@@ -5,10 +5,12 @@ import { getHolidayMeta } from "../seasonal/holidays";
 import { journalPayload, logDayEvent, todaySummaryText } from "../journal/dayJournal";
 import { playPcmAudioChunk, resetAudioSchedule } from "../../utils/geminiLiveVoice";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface VoiceJournalProps {
   petStats: PetStats;
   holiday: HolidayId;
+  language?: string;
   onToast?: (msg: string) => void;
 }
 
@@ -17,12 +19,13 @@ interface VoiceJournalProps {
  * interactions and achievements, then Gemini synthesizes a unique,
  * personalized AUDIO recap for you to listen to.
  */
-export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, onToast }) => {
+export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, language = "en-US", onToast }) => {
+  const t = useT();
   const [recap, setRecap] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [speaking, setSpeaking] = useState(false);
 
-  const summary = todaySummaryText(petStats.name);
+  const summary = todaySummaryText(petStats.name, language);
 
   const speakRecap = async (text: string) => {
     setSpeaking(true);
@@ -30,7 +33,7 @@ export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, o
       const res = await fetch("/api/pet/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, language }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -58,6 +61,7 @@ export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, o
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          language,
           petState: {
             name: petStats.name,
             breed: petStats.breed,
@@ -71,11 +75,11 @@ export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, o
         }),
       });
       const data = await res.json();
-      const text: string = data.recap || "*yawns softly* Woof... today was a nice quiet day with you.";
+      const text: string = data.recap || t("*yawns softly* Woof... today was a nice quiet day with you.");
       setRecap(text);
       await speakRecap(text);
     } catch {
-      onToast?.("Couldn't reach the journal service — try again soon!");
+      onToast?.(t("Couldn't reach the journal service — try again soon!"));
       sound.playSoftWoof();
     } finally {
       setLoading(false);
@@ -91,9 +95,9 @@ export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, o
             <Mic className="w-5 h-5 text-[#386641]" />
           </div>
           <div>
-            <h4 className="text-sm font-black text-[#386641]">🎙️ Voice Journal</h4>
+            <h4 className="text-sm font-black text-[#386641]">{t("🎙️ Voice Journal")}</h4>
             <p className="text-[11px] font-bold text-[#386641]/65">
-              {petStats.name} summarizes your day — and reads it aloud in his own voice!
+              {t("{name} summarizes your day — and reads it aloud in his own voice!", { name: petStats.name })}
             </p>
           </div>
         </div>
@@ -110,7 +114,7 @@ export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, o
           className="w-full py-4 rounded-2xl bg-gradient-to-r from-[#386641] to-[#6A994E] hover:from-[#2c5234] hover:to-[#5b8543] text-[#F2E8CF] font-black text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all disabled:opacity-60"
         >
           {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5 fill-current" />}
-          {loading ? "Your pup is remembering the day..." : "Play Today's Audio Recap 🎧"}
+          {loading ? t("Your pup is remembering the day...") : t("Play Today's Audio Recap 🎧")}
         </button>
       )}
 
@@ -120,7 +124,7 @@ export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, o
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#6A994E]" />
             <span className="text-[11px] font-black uppercase tracking-wider text-[#6A994E]">
-              {petStats.name}'s Daily Recap • {new Date().toLocaleDateString()}
+              {t("{name}'s Daily Recap • {date}", { name: petStats.name, date: new Date().toLocaleDateString() })}
             </span>
           </div>
           <p className="text-sm leading-relaxed text-[#386641] font-medium italic serif">
@@ -139,22 +143,25 @@ export const VoiceJournal: React.FC<VoiceJournalProps> = ({ petStats, holiday, o
               className="px-4 py-2 rounded-xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-xs shadow flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all disabled:opacity-60"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${speaking ? "animate-spin" : ""}`} />
-              {speaking ? "Speaking..." : "Replay Audio"}
+              {speaking ? t("Speaking...") : t("Replay Audio")}
             </button>
             <button
               onClick={playRecap}
               disabled={loading}
               className="px-4 py-2 rounded-xl bg-white border border-[#386641]/25 text-[#386641] font-black text-xs hover:bg-[#F2E8CF] cursor-pointer active:scale-95 transition-all flex items-center gap-1.5"
             >
-              <Play className="w-3.5 h-3.5 fill-current" /> Fresh Recap
+              <Play className="w-3.5 h-3.5 fill-current" /> {t("Fresh Recap")}
             </button>
           </div>
         </div>
       )}
 
       <p className="text-[10px] font-bold text-[#386641]/50 text-center px-4">
-        🎧 Powered by Gemini — your pup's recap is unique & personalized from today's
-        interactions and achievements{getHolidayMeta(holiday) ? `, with a sprinkle of ${getHolidayMeta(holiday)!.name} spirit` : ""}.
+        {t("🎧 Powered by Gemini — your pup's recap is unique & personalized from today's interactions and achievements")}
+        {getHolidayMeta(holiday)
+          ? t(", with a sprinkle of {holiday} spirit", { holiday: t(getHolidayMeta(holiday)!.name) })
+          : ""}
+        .
       </p>
     </div>
   );

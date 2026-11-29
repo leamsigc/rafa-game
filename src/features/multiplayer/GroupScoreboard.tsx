@@ -1,6 +1,7 @@
 import React from "react";
 import { X, Crown, Swords } from "lucide-react";
 import { MpScore } from "./mpClient";
+import { useT } from "../i18n/I18nContext";
 
 interface GroupScoreboardProps {
   scores: MpScore[];
@@ -15,15 +16,16 @@ interface GroupScoreboardProps {
  * own single-player account.
  */
 export const GroupScoreboard: React.FC<GroupScoreboardProps> = ({ scores, myId, onClose }) => {
+  const t = useT();
   const sorted = [...scores].sort((a, b) => b.xp - a.xp);
   return (
     <div className="absolute right-3 top-20 z-30 w-72 max-w-[85vw] rounded-2xl bg-slate-900/90 border border-white/15 shadow-2xl backdrop-blur-md text-white overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
         <div className="flex items-center gap-2 font-bold">
           <Swords className="w-5 h-5 text-amber-300" />
-          Group Scoreboard
+          {t("Group Scoreboard")}
         </div>
-        <button onClick={onClose} className="p-1 rounded-lg hover:bg-white/10 transition-colors" aria-label="Close scoreboard">
+        <button onClick={onClose} className="p-1 rounded-lg hover:bg-white/10 transition-colors" aria-label={t("Close scoreboard")}>
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -45,10 +47,10 @@ export const GroupScoreboard: React.FC<GroupScoreboardProps> = ({ scores, myId, 
             <span className="text-sm font-bold text-emerald-300">{s.xp} XP</span>
           </div>
         ))}
-        {sorted.length === 0 && <p className="text-center text-sm text-slate-400 py-4">Waiting for players...</p>}
+        {sorted.length === 0 && <p className="text-center text-sm text-slate-400 py-4">{t("Waiting for players...")}</p>}
       </div>
       <p className="px-4 py-2 text-[11px] text-slate-500 border-t border-white/10">
-        Started fresh at 1 XP. Banked XP returns to your account when the group ends.
+        {t("Started fresh at 1 XP. Banked XP returns to your account when the group ends.")}
       </p>
     </div>
   );

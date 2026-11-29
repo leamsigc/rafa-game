@@ -1,3 +1,5 @@
+import { translateText } from "./localeRegistry";
+
 export type Region = "europe" | "northAmerica" | "asia" | "africa";
 
 export type LanguageId =
@@ -16,6 +18,8 @@ export interface LanguageDef {
   flag: string;
   /** Right-to-left scripts. */
   rtl?: boolean;
+  /** Fully translated UI is available for this language. */
+  supported?: boolean;
 }
 
 export const REGION_ORDER: Region[] = ["europe", "northAmerica", "asia", "africa"];
@@ -29,10 +33,10 @@ export const REGION_LABEL: Record<Region, string> = {
 
 export const LANGUAGES: LanguageDef[] = [
   // ---- Europe ----
-  { id: "en-GB", native: "English (UK)", english: "English — United Kingdom", region: "europe", flag: "🇬🇧" },
-  { id: "es-ES", native: "Español (España)", english: "Spanish — Spain", region: "europe", flag: "🇪🇸" },
-  { id: "fr-FR", native: "Français (France)", english: "French — France", region: "europe", flag: "🇫🇷" },
-  { id: "de-DE", native: "Deutsch (Deutschland)", english: "German — Germany", region: "europe", flag: "🇩🇪" },
+  { id: "en-GB", native: "English (UK)", english: "English — United Kingdom", region: "europe", flag: "🇬🇧", supported: true },
+  { id: "es-ES", native: "Español (España)", english: "Spanish — Spain", region: "europe", flag: "🇪🇸", supported: true },
+  { id: "fr-FR", native: "Français (France)", english: "French — France", region: "europe", flag: "🇫🇷", supported: true },
+  { id: "de-DE", native: "Deutsch (Deutschland)", english: "German — Germany", region: "europe", flag: "🇩🇪", supported: true },
   { id: "it-IT", native: "Italiano (Italia)", english: "Italian — Italy", region: "europe", flag: "🇮🇹" },
   { id: "pt-PT", native: "Português (Portugal)", english: "Portuguese — Portugal", region: "europe", flag: "🇵🇹" },
   { id: "pl-PL", native: "Polski (Polska)", english: "Polish — Poland", region: "europe", flag: "🇵🇱" },
@@ -40,9 +44,9 @@ export const LANGUAGES: LanguageDef[] = [
   { id: "el-GR", native: "Ελληνικά", english: "Greek — Greece", region: "europe", flag: "🇬🇷" },
   { id: "sv-SE", native: "Svenska (Sverige)", english: "Swedish — Sweden", region: "europe", flag: "🇸🇪" },
   // ---- North America ----
-  { id: "en-US", native: "English (US)", english: "English — United States", region: "northAmerica", flag: "🇺🇸" },
-  { id: "es-MX", native: "Español (México)", english: "Spanish — Mexico", region: "northAmerica", flag: "🇲🇽" },
-  { id: "fr-CA", native: "Français (Canada)", english: "French — Canada", region: "northAmerica", flag: "🇨🇦" },
+  { id: "en-US", native: "English (US)", english: "English — United States", region: "northAmerica", flag: "🇺🇸", supported: true },
+  { id: "es-MX", native: "Español (México)", english: "Spanish — Mexico", region: "northAmerica", flag: "🇲🇽", supported: true },
+  { id: "fr-CA", native: "Français (Canada)", english: "French — Canada", region: "northAmerica", flag: "🇨🇦", supported: true },
   // ---- Asia ----
   { id: "ja-JP", native: "日本語 (日本)", english: "Japanese — Japan", region: "asia", flag: "🇯🇵" },
   { id: "ko-KR", native: "한국어 (대한민국)", english: "Korean — South Korea", region: "asia", flag: "🇰🇷" },
@@ -60,6 +64,9 @@ export const LANGUAGES: LanguageDef[] = [
   { id: "yo-NG", native: "Yorùbá (Nàìjíríà)", english: "Yoruba — Nigeria", region: "africa", flag: "🇳🇬" },
   { id: "af-ZA", native: "Afrikaans (Suid-Afrika)", english: "Afrikaans — South Africa", region: "africa", flag: "🇿🇦" },
 ];
+
+/** Languages with a complete UI translation. Other entries stay visible as "coming soon". */
+export const SUPPORTED_LANGUAGES: LanguageDef[] = LANGUAGES.filter((l) => l.supported);
 
 export const DEFAULT_LANGUAGE: LanguageId = "en-US";
 
@@ -399,9 +406,12 @@ export function isLanguageId(value: unknown): value is LanguageId {
   return typeof value === "string" && LANGUAGES.some((l) => l.id === value);
 }
 
-/** Translate a key; falls back to English, then to the key itself. */
+/**
+ * Translate a key; falls back to the full string dictionary (keyed by English
+ * source text), then to English, then to the key itself.
+ */
 export function translate(lang: LanguageId, key: string): string {
-  return UI[lang]?.[key] ?? UI[DEFAULT_LANGUAGE]?.[key] ?? key;
+  return UI[lang]?.[key] ?? translateText(lang, key);
 }
 
 export function getSplashes(lang: LanguageId): string[] {
@@ -415,7 +425,7 @@ const STORAGE_KEY = "doghouse_language_v1";
 export function loadLanguage(): LanguageId {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (isLanguageId(raw)) return raw;
+    if (isLanguageId(raw) && getLanguage(raw).supported) return raw;
   } catch {
     // ignore
   }

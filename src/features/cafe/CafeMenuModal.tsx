@@ -1,5 +1,6 @@
 import React from "react";
 import { X, Coins, ShoppingBag } from "lucide-react";
+import { useT } from "../i18n/I18nContext";
 
 export type CafeItemId = "tea" | "coffee" | "cake";
 
@@ -62,6 +63,7 @@ export const CafeMenuModal: React.FC<CafeMenuModalProps> = ({
   onOrder,
   onClose,
 }) => {
+  const t = useT();
   return (
     <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/45 backdrop-blur-xs p-3 sm:p-5 animate-in fade-in duration-150">
       <div
@@ -76,11 +78,11 @@ export const CafeMenuModal: React.FC<CafeMenuModalProps> = ({
           <div className="flex items-center gap-2.5">
             <span className="text-2xl drop-shadow">☕</span>
             <div>
-              <h3 className="text-base font-black tracking-wide">HAPPY CAFE — MENU</h3>
+              <h3 className="text-base font-black tracking-wide">{t("HAPPY CAFE — MENU")}</h3>
               <p className="text-[11px] text-[#fcd9a4]/90 font-medium">
                 {place === "patio"
-                  ? "Ordering from the sunny patio 🌿"
-                  : "Ordering at the counter inside 🐾"}
+                  ? t("Ordering from the sunny patio 🌿")
+                  : t("Ordering at the counter inside 🐾")}
               </p>
             </div>
           </div>
@@ -91,7 +93,7 @@ export const CafeMenuModal: React.FC<CafeMenuModalProps> = ({
             <button
               onClick={onClose}
               className="p-1.5 rounded-xl hover:bg-white/15 transition-colors cursor-pointer"
-              aria-label="Close menu"
+              aria-label={t("Close menu")}
             >
               <X className="w-5 h-5" />
             </button>
@@ -125,26 +127,26 @@ export const CafeMenuModal: React.FC<CafeMenuModalProps> = ({
                       className="text-[11px] font-black px-2 py-1 rounded-full text-white shadow"
                       style={{ backgroundColor: item.accent }}
                     >
-                      {item.price} c
+                      {t("{price} c", { price: item.price })}
                     </span>
                   </div>
-                  <h4 className="mt-2 text-sm font-black">{item.name}</h4>
+                  <h4 className="mt-2 text-sm font-black">{t(item.name)}</h4>
                   <p className="mt-0.5 text-[11px] leading-snug text-[#5c3a1e]/80">
-                    {item.blurb}
+                    {t(item.blurb)}
                   </p>
                   <p className="mt-2 text-[10px] font-bold text-[#6A994E]">
-                    −{item.hunger}% hunger
+                    {t("−{n}% hunger", { n: item.hunger })}
                   </p>
                   <span className="mt-3 w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#7c2d12] group-hover:bg-[#5c3a1e] text-[#fde68a] text-xs font-black transition-colors">
                     <ShoppingBag className="w-3.5 h-3.5" />
-                    {affordable ? "Order" : "Not enough coins"}
+                    {affordable ? t("Order") : t("Not enough coins")}
                   </span>
                 </button>
               );
             })}
           </div>
           <p className="mt-3 text-center text-[10px] font-medium text-[#5c3a1e]/60">
-            Tea &amp; coffee: 25 coins · cake: 50 coins · cake fills the whole bowl
+            {t("Tea & coffee: 25 coins · cake: 50 coins · cake fills the whole bowl")}
           </p>
         </div>
       </div>

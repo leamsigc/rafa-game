@@ -12,6 +12,7 @@ import {
   type MedicineDef,
 } from "./healthData";
 import { translate, type LanguageId } from "../i18n/i18n";
+import { useT } from "../i18n/I18nContext";
 
 interface HealthPanelProps {
   language: LanguageId;
@@ -38,7 +39,8 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
   onBuyMedicine,
   onClose,
 }) => {
-  const t = (key: string) => translate(language, key);
+  const tr = (key: string) => translate(language, key);
+  const t = useT();
   const illness = getIllness(illnessId);
   const band = healthBand(health);
   const color = healthBandColor(health);
@@ -54,9 +56,9 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
               <Stethoscope className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black text-white">{t("health")}</h3>
+              <h3 className="text-base font-black text-white">{tr("health")}</h3>
               <p className="text-[11px] text-[#A7C957]/90 font-medium">
-                {t(HEALTH_BAND_KEY[band])}
+                {tr(HEALTH_BAND_KEY[band])}
               </p>
             </div>
           </div>
@@ -73,7 +75,7 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
           <section className="rounded-2xl bg-white/60 border border-[#386641]/12 p-4">
             <div className="flex items-end justify-between mb-2">
               <span className="flex items-center gap-1.5 font-black text-xs tracking-wide uppercase text-[#386641]/70">
-                <Activity className="w-3.5 h-3.5" /> {t("health")}
+                <Activity className="w-3.5 h-3.5" /> {tr("health")}
               </span>
               <span className="font-black text-2xl leading-none" style={{ color }}>
                 {Math.round(health)}%
@@ -94,19 +96,21 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
                 <div className="flex items-start gap-3">
                   <span className="text-3xl leading-none shrink-0 animate-pulse">{illness.emoji}</span>
                   <div className="min-w-0 flex-1">
-                    <h4 className="font-black text-sm">{illness.name}</h4>
-                    <p className="text-xs text-[#386641]/75 mt-0.5 leading-snug">{illness.blurb}</p>
+                    <h4 className="font-black text-sm">{t(illness.name)}</h4>
+                    <p className="text-xs text-[#386641]/75 mt-0.5 leading-snug">{t(illness.blurb)}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded-full bg-[#BC4749] text-white font-black text-[10px]">
-                        {t("illness")}
+                        {tr("illness")}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-white/70 border border-[#386641]/15 font-bold text-[10px]">
-                        {illnessChanceLabel(illness)} chance
+                        {t("{chance}% chance", { chance: illnessChanceLabel(illness).replace("%", "") })}
                       </span>
                     </div>
                     {illness.blockedActions.length > 0 && (
                       <p className="mt-2 text-[10px] text-[#386641]/65 font-medium">
-                        No {illness.blockedActions.join(", ")} until he's better.
+                        {t("No {actions} until he's better.", {
+                          actions: illness.blockedActions.map((a) => t(a)).join(", "),
+                        })}
                       </p>
                     )}
                     {suggested && (
@@ -116,7 +120,7 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
                         className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#6A994E] hover:bg-[#386641] active:scale-95 text-white font-black text-xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                       >
                         <Pill className="w-4 h-4" />
-                        {t("giveMedicine")}: {suggested.name}
+                        {tr("giveMedicine")}: {t(suggested.name)}
                       </button>
                     )}
                   </div>
@@ -125,7 +129,7 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
             ) : (
               <div className="rounded-2xl border-2 border-[#6A994E]/35 bg-[#6A994E]/10 p-4 flex items-center gap-3">
                 <span className="text-3xl leading-none shrink-0">🐾</span>
-                <p className="font-black text-sm">{t("noIllness")}</p>
+                <p className="font-black text-sm">{tr("noIllness")}</p>
               </div>
             )}
           </section>
@@ -133,7 +137,7 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
           {/* ===== Medicine cabinet ===== */}
           <section>
             <h4 className="flex items-center gap-1.5 font-black text-xs tracking-wide uppercase text-[#386641]/70 mb-2 px-1">
-              <Pill className="w-3.5 h-3.5" /> {t("medicine")}
+              <Pill className="w-3.5 h-3.5" /> {tr("medicine")}
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {MEDICINES.map((med) => {
@@ -152,12 +156,16 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
                     <div className="flex items-start gap-2">
                       <span className="text-xl leading-none shrink-0">{med.emoji}</span>
                       <div className="min-w-0 flex-1">
-                        <p className="font-black text-[13px] leading-tight">{med.name}</p>
+                        <p className="font-black text-[13px] leading-tight">{t(med.name)}</p>
                         <p className="text-[10px] text-[#386641]/65 leading-tight mt-0.5">
-                          {med.blurb}
+                          {t(med.blurb)}
                         </p>
                         <p className="mt-1 text-[10px] font-bold text-[#6A994E]">
-                          +{med.healthRestore}% {t("health")} · +{med.energyRestore}⚡
+                          {t("+{n}% {health} · +{energy}⚡", {
+                            n: med.healthRestore,
+                            health: tr("health"),
+                            energy: med.energyRestore,
+                          })}
                         </p>
                       </div>
                       {owned > 0 && (
@@ -174,7 +182,7 @@ export const HealthPanel: React.FC<HealthPanelProps> = ({
                         className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-[#6A994E] hover:bg-[#386641] text-white font-black text-[11px] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                       >
                         <Check className="w-3 h-3" />
-                        {t("giveMedicine")}
+                        {tr("giveMedicine")}
                       </button>
                       <button
                         onClick={() => onBuyMedicine(med)}

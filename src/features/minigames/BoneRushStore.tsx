@@ -1,8 +1,10 @@
 import React from "react";
 import { X, Store, Check, Lock } from "lucide-react";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 import {
   BONE_DESIGNS,
+  JUMP_ANIMATIONS,
   PUP_COSTUMES,
   TRAIL_EFFECTS,
   buyItem,
@@ -22,6 +24,7 @@ interface BoneRushStoreProps {
  * trail particle effects and runner pup costumes.
  */
 export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange }) => {
+  const t = useT();
   const [, forceRender] = React.useReducer((x: number) => x + 1, 0);
   const wallet = getWallet();
 
@@ -30,7 +33,7 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
     onChange?.();
   };
 
-  const handleBuy = (id: string, cost: number, kind: "design" | "trail" | "costume") => {
+  const handleBuy = (id: string, cost: number, kind: "design" | "trail" | "costume" | "jump") => {
     if (buyItem(id, cost)) {
       equipItem(kind, id); // auto-equip what you just bought
       sound.playRewardFanfare();
@@ -40,7 +43,7 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
     }
   };
 
-  const handleEquip = (kind: "design" | "trail" | "costume", id: string) => {
+  const handleEquip = (kind: "design" | "trail" | "costume" | "jump", id: string) => {
     equipItem(kind, id);
     sound.playButtonTap();
     refresh();
@@ -54,7 +57,7 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
     icon: string;
     cost: number;
     desc: string;
-    kind: "design" | "trail" | "costume";
+    kind: "design" | "trail" | "costume" | "jump";
   }> = ({ id, name, icon, cost, desc, kind }) => {
     const unlocked = wallet.unlocked.includes(id);
     const affordable = balance >= cost;
@@ -72,8 +75,8 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
             {icon}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-black text-[#386641] truncate">{name}</div>
-            <div className="text-[10px] text-[#386641]/70 leading-tight">{desc}</div>
+            <div className="text-xs font-black text-[#386641] truncate">{t(name)}</div>
+            <div className="text-[10px] text-[#386641]/70 leading-tight">{t(desc)}</div>
           </div>
         </div>
         <div className="mt-2.5">
@@ -81,7 +84,7 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
             <button
               disabled={!affordable}
               onClick={() => handleBuy(id, cost, kind)}
-              title={affordable ? `Buy for ${cost} bones` : `Need ${cost - balance} more bones`}
+              title={affordable ? t("Buy for {cost} bones", { cost }) : t("Need {need} more bones", { need: cost - balance })}
               className={`w-full py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 transition-all ${
                 affordable
                   ? "bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] cursor-pointer active:scale-95"
@@ -92,14 +95,14 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
             </button>
           ) : isEquipped ? (
             <div className="w-full py-1.5 rounded-xl text-[11px] font-black bg-[#6A994E] text-white flex items-center justify-center gap-1">
-              <Check className="w-3 h-3" /> Equipped
+              <Check className="w-3 h-3" /> {t("Equipped")}
             </div>
           ) : (
             <button
               onClick={() => handleEquip(kind, id)}
               className="w-full py-1.5 rounded-xl text-[11px] font-black bg-white border border-[#386641]/25 text-[#386641] hover:bg-[#F2E8CF] cursor-pointer active:scale-95 transition-all"
             >
-              Equip
+              {t("Equip")}
             </button>
           )}
         </div>
@@ -117,9 +120,9 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
               <Store className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-black text-white">Bone Rush Store</h3>
+              <h3 className="text-base font-black text-white">{t("Bone Rush Store")}</h3>
               <p className="text-[11px] text-[#A7C957]/90 font-medium">
-                Spend the bones you banked on fresh looks
+                {t("Spend the bones you banked on fresh looks")}
               </p>
             </div>
           </div>
@@ -137,7 +140,7 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
           {/* Section 1: Bone designs */}
           <section>
             <h4 className="text-xs font-black uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              🦴 Bone Designs <span className="text-[10px] normal-case font-bold text-[#386641]/60">— how your collectibles shine</span>
+              {t("🦴 Bone Designs")} <span className="text-[10px] normal-case font-bold text-[#386641]/60">{t("— how your collectibles shine")}</span>
             </h4>
             <div className="grid grid-cols-2 gap-2">
               {BONE_DESIGNS.map((d) => (
@@ -149,7 +152,7 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
           {/* Section 2: Trail effects */}
           <section>
             <h4 className="text-xs font-black uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              💫 Trail Effects <span className="text-[10px] normal-case font-bold text-[#386641]/60">— particles streaming behind the runner</span>
+              {t("💫 Trail Effects")} <span className="text-[10px] normal-case font-bold text-[#386641]/60">{t("— particles streaming behind the runner")}</span>
             </h4>
             <div className="grid grid-cols-2 gap-2">
               {TRAIL_EFFECTS.map((t) => (
@@ -161,7 +164,7 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
           {/* Section 3: Costumes */}
           <section>
             <h4 className="text-xs font-black uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              🐶 Runner Pup Costumes <span className="text-[10px] normal-case font-bold text-[#386641]/60">— fresh coats for the track</span>
+              {t("🐶 Runner Pup Costumes")} <span className="text-[10px] normal-case font-bold text-[#386641]/60">{t("— fresh coats for the track")}</span>
             </h4>
             <div className="grid grid-cols-2 gap-2">
               {PUP_COSTUMES.map((c) => (
@@ -170,8 +173,20 @@ export const BoneRushStore: React.FC<BoneRushStoreProps> = ({ onClose, onChange 
             </div>
           </section>
 
+          {/* Section 4: Jump animations */}
+          <section>
+            <h4 className="text-xs font-black uppercase tracking-wider mb-2 flex items-center gap-1.5">
+              {t("⬆️ Jump Animations")} <span className="text-[10px] normal-case font-bold text-[#386641]/60">{t("— how Happy leaps over crates")}</span>
+            </h4>
+            <div className="grid grid-cols-2 gap-2">
+              {JUMP_ANIMATIONS.map((j) => (
+                <Card key={j.id} id={j.id} name={j.name} icon={j.icon} cost={j.cost} desc={j.desc} kind="jump" />
+              ))}
+            </div>
+          </section>
+
           <p className="text-[10px] font-bold text-[#386641]/60 text-center">
-            💡 Collect bones in Subway Pup: Bone Rush runs to fatten your wallet!
+            {t("💡 Collect bones in Subway Pup: Bone Rush runs to fatten your wallet!")}
           </p>
         </div>
       </div>

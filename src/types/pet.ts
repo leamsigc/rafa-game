@@ -18,7 +18,11 @@ export type DogAction =
   | "cuddle"
   | "zoomies"
   | "howl"
-  | "cozy";
+  | "cozy"
+  | "wave"
+  | "beg"
+  | "playdead"
+  | "yawn";
 
 export interface BedColors {
   cushion: string; // Pillow / sleep surface color
@@ -47,6 +51,7 @@ export type HouseViewMode =
   | "library"
   | "clothing"
   | "toolshop"
+  | "playgroundshop"
   | "cafe";
 
 export type HouseRoom = "living" | "hallway" | "kitchen" | "upstairs" | "bathroom";
@@ -98,12 +103,17 @@ export interface PetStats {
   bedColors: BedColors;
   ownedAccessories: string[];
   equippedAccessory?: string;
+  /** Body outfits layer over the fur and can be worn together with a hat. */
+  ownedOutfits?: string[];
+  equippedOutfit?: string;
   houseToy: "bone" | "duck" | "bear" | "ball";
   unlockedBedStyles: string[];
   currentBedStyle: string;
   ingredientsInventory?: Record<string, number>;
   /** Owned tool ids (the axe is bought in the city Tool Store). */
   ownedTools?: string[];
+  /** Owned playground furniture ids (swing / slide — bought in the city Shop). */
+  ownedPlayground?: string[];
   /** Indices of the 4 cake-store birthday presents already opened. */
   openedPresents?: number[];
   /** Unlocked achievement badge ids. */
@@ -124,6 +134,10 @@ export interface PetStats {
   linkedAccount?: LinkedAccount;
   /** Bone Rush runner save: banked bones + unlocked/equipped cosmetics. */
   boneRush?: BoneRushSave;
+  /** Tickets for Happy's Racing Car Island (500 coins each). */
+  racingTickets?: number;
+  /** The morning newspaper has been taken from Happy's mouth into the inventory. */
+  newspaperCollected?: boolean;
 }
 
 /** A Google-linked (or locally linked) trainer account. */
@@ -138,7 +152,7 @@ export interface LinkedAccount {
 export interface BoneRushSave {
   bones: number;
   unlocked: string[];
-  equipped: { design: string; trail: string; costume: string };
+  equipped: { design: string; trail: string; costume: string; jump: string };
 }
 
 /** A saved snapshot from the Memory Album gallery. */
@@ -233,7 +247,10 @@ export type MiniGameType =
   | "supermarket"
   | "gym"
   | "boneRush"
-  | "carRace";
+  | "carRace"
+  | "trickRecall"
+  | "tugOfWar"
+  | "gardenMatch";
 
 export interface MiniGameScore {
   game: MiniGameType;

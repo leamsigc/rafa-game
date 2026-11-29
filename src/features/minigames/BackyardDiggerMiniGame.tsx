@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { X, Shovel, Sparkles, Trophy } from "lucide-react";
 import { sound } from "../../utils/audio";
 import { logDayEvent } from "../journal/dayJournal";
+import { useT } from "../i18n/I18nContext";
 
 interface BackyardDiggerMiniGameProps {
   dogName: string;
@@ -80,6 +81,7 @@ export const BackyardDiggerMiniGame: React.FC<BackyardDiggerMiniGameProps> = ({
   onClose,
   onGameComplete,
 }) => {
+  const t = useT();
   const [tiles, setTiles] = useState<Tile[]>(() => seedBoard());
   const [stamina, setStamina] = useState(START_STAMINA);
   const [coins, setCoins] = useState(0);
@@ -164,8 +166,8 @@ export const BackyardDiggerMiniGame: React.FC<BackyardDiggerMiniGameProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#386641]/20 bg-[#6b4423] text-[#F2E8CF]">
           <div>
-            <h3 className="text-base font-black text-white">⛏️ Backyard Digger</h3>
-            <p className="text-[11px] text-amber-200/90 font-medium">Send {dogName} digging for buried treasure!</p>
+            <h3 className="text-base font-black text-white">⛏️ {t("Backyard Digger")}</h3>
+            <p className="text-[11px] text-amber-200/90 font-medium">{t("Send {dog} digging for buried treasure!", { dog: dogName })}</p>
           </div>
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-black bg-white/15 rounded-full px-2.5 py-1 flex items-center gap-1">
@@ -180,7 +182,7 @@ export const BackyardDiggerMiniGame: React.FC<BackyardDiggerMiniGameProps> = ({
 
         <div className="p-4 space-y-3 overflow-y-auto">
           <p className="text-[11px] font-bold text-[#386641]/70 text-center">
-            Dig up golden bones 🦴, squeaky toys 🧸, fossils 🦕 & chests 🎁 — tennis balls 🎾 restore shovel stamina! Empty patches sniff out 👃 neighboring treasure.
+            {t("Dig up golden bones 🦴, squeaky toys 🧸, fossils 🦕 & chests 🎁 — tennis balls 🎾 restore shovel stamina! Empty patches sniff out 👃 neighboring treasure.")}
           </p>
 
           {/* 5x5 garden plot */}
@@ -231,24 +233,28 @@ export const BackyardDiggerMiniGame: React.FC<BackyardDiggerMiniGameProps> = ({
 
           {/* Status line */}
           <div className="flex items-center justify-between text-[11px] font-bold text-[#386641]/75 px-1">
-            <span>Treasures found: {found}/{totalTreasures}</span>
-            <span>+{xp} XP banked{fossils > 0 ? ` • 🦕 fossils: ${fossils}` : ""}</span>
+            <span>{t("Treasures found: {found}/{total}", { found, total: totalTreasures })}</span>
+            <span>
+              {t("+{xp} XP banked", { xp })}
+              {fossils > 0 ? t(" • 🦕 fossils: {count}", { count: fossils }) : ""}
+            </span>
           </div>
 
           {/* Results card */}
           {done && (
             <div className="bg-white rounded-2xl border border-[#386641]/15 p-4 text-center space-y-2 shadow-sm">
               <Trophy className="w-8 h-8 mx-auto text-amber-500" />
-              <h4 className="text-sm font-black">Complete haul! 🏺</h4>
+              <h4 className="text-sm font-black">{t("Complete haul! 🏺")}</h4>
               <p className="text-xs font-bold text-[#386641]/75">
-                +{coins} coins • +{xp} XP • {fossils > 0 ? `${fossils} dino fossil${fossils > 1 ? "s" : ""} 🦕 • ` : ""}
-                +{Math.min(25, 5 + found * 2)} happiness for {dogName}
+                {t("+{coins} coins • +{xp} XP • ", { coins, xp })}
+                {fossils > 0 ? t("🦕 dino fossils: {count} • ", { count: fossils }) : ""}
+                {t("+{happiness} happiness for {dog}", { happiness: Math.min(25, 5 + found * 2), dog: dogName })}
               </p>
               <button
                 onClick={onClose}
                 className="px-6 py-2.5 rounded-2xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-xs shadow cursor-pointer active:scale-95 transition-transform inline-flex items-center gap-1.5"
               >
-                <Sparkles className="w-4 h-4" /> Collect the Haul
+                <Sparkles className="w-4 h-4" /> {t("Collect the Haul")}
               </button>
             </div>
           )}

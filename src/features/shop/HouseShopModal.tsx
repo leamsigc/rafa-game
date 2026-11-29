@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { PetStats, BedColors } from "../../types/pet";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface HouseShopModalProps {
   stats: PetStats;
@@ -69,12 +70,19 @@ const PRESET_PALETTES = [
 type ShopTab = "bed" | "toys";
 type BedPart = "cushion" | "frame" | "blanket";
 
+const BED_PART_LABEL: Record<BedPart, string> = {
+  cushion: "Cushion",
+  frame: "Outer Frame",
+  blanket: "Snuggle Throw",
+};
+
 export const HouseShopModal: React.FC<HouseShopModalProps> = ({
   stats,
   onClose,
   onUpdateBedColors,
   onBuyToy,
 }) => {
+  const t = useT();
   const [activeTab, setActiveTab] = useState<ShopTab>("bed");
   const [selectedBedPart, setSelectedBedPart] = useState<BedPart>("cushion");
   const [localBedColors, setLocalBedColors] = useState<BedColors>(
@@ -114,11 +122,11 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
             </div>
             <div>
               <h2 className="text-xl font-black tracking-tight text-white flex items-center gap-2">
-                Doggy House Shop
+                {t("Doggy House Shop")}
                 <Sparkles className="w-4 h-4 text-yellow-200" />
               </h2>
               <p className="text-xs text-amber-100 font-medium">
-                Customize your dog's cozy bed & pick a floor toy — clothes now live at the City Boutique!
+                {t("Customize your dog's cozy bed & pick a floor toy — clothes now live at the City Boutique!")}
               </p>
             </div>
           </div>
@@ -128,7 +136,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
             <div className="flex items-center gap-1.5 px-3.5 py-1.5 bg-black/20 rounded-full border border-white/20 text-sm font-bold shadow-inner">
               <Coins className="w-4 h-4 text-yellow-300 fill-yellow-300" />
               <span>{stats.coins}</span>
-              <span className="text-xs text-amber-200 uppercase font-semibold">Coins</span>
+              <span className="text-xs text-amber-200 uppercase font-semibold">{t("Coins")}</span>
             </div>
 
             <button
@@ -138,7 +146,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                 onClose();
               }}
               className="p-1.5 rounded-full bg-white/10 hover:bg-white/25 transition text-white"
-              aria-label="Close Shop"
+              aria-label={t("Close Shop")}
             >
               <X className="w-5 h-5" />
             </button>
@@ -160,7 +168,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
             }`}
           >
             <Palette className="w-4 h-4 text-amber-600" />
-            <span>Bed Customizer</span>
+            <span>{t("Bed Customizer")}</span>
           </button>
 
           <button
@@ -176,7 +184,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
             }`}
           >
             <Smile className="w-4 h-4 text-amber-600" />
-            <span>House Toys</span>
+            <span>{t("House Toys")}</span>
           </button>
         </div>
 
@@ -189,10 +197,10 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
               <div className="bg-amber-100/60 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 leading-relaxed flex items-start gap-3">
                 <span className="text-xl">🛏️</span>
                 <div>
-                  <p className="font-bold text-amber-950 mb-0.5">Choose your bed colors!</p>
+                  <p className="font-bold text-amber-950 mb-0.5">{t("Choose your bed colors!")}</p>
                   <p>
-                    Select which of the <strong>three parts of the bed</strong> you want to customize,
-                    then click any color palette below to instantly preview it in the 3D room.
+                    {t("Select which of the")} <strong>{t("three parts of the bed")}</strong>{" "}
+                    {t("you want to customize, then click any color palette below to instantly preview it in the 3D room.")}
                   </p>
                 </div>
               </div>
@@ -200,7 +208,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
               {/* 3 Bed Parts Selection Buttons */}
               <div>
                 <label className="text-xs font-black uppercase tracking-wider text-slate-500 mb-2 block">
-                  1. Select Bed Part (3 Customizable Parts)
+                  1. {t("Select Bed Part (3 Customizable Parts)")}
                 </label>
                 <div className="grid grid-cols-3 gap-3">
                   {/* Part 1: Cushion */}
@@ -217,13 +225,13 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-black text-slate-800">Cushion</span>
+                      <span className="text-sm font-black text-slate-800">{t("Cushion")}</span>
                       <div
                         className="w-5 h-5 rounded-full border border-black/20 shadow-sm"
                         style={{ backgroundColor: localBedColors.cushion }}
                       />
                     </div>
-                    <p className="text-[11px] text-slate-500">Soft memory-foam center pad</p>
+                    <p className="text-[11px] text-slate-500">{t("Soft memory-foam center pad")}</p>
                     {selectedBedPart === "cushion" && (
                       <span className="absolute -top-1.5 -right-1.5 bg-amber-500 text-white rounded-full p-0.5 text-[9px] font-bold">
                         <Check className="w-3 h-3" />
@@ -245,13 +253,13 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-black text-slate-800">Outer Frame</span>
+                      <span className="text-sm font-black text-slate-800">{t("Outer Frame")}</span>
                       <div
                         className="w-5 h-5 rounded-full border border-black/20 shadow-sm"
                         style={{ backgroundColor: localBedColors.frame }}
                       />
                     </div>
-                    <p className="text-[11px] text-slate-500">Sturdy wooden support rim</p>
+                    <p className="text-[11px] text-slate-500">{t("Sturdy wooden support rim")}</p>
                     {selectedBedPart === "frame" && (
                       <span className="absolute -top-1.5 -right-1.5 bg-amber-500 text-white rounded-full p-0.5 text-[9px] font-bold">
                         <Check className="w-3 h-3" />
@@ -273,13 +281,13 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-black text-slate-800">Snuggle Throw</span>
+                      <span className="text-sm font-black text-slate-800">{t("Snuggle Throw")}</span>
                       <div
                         className="w-5 h-5 rounded-full border border-black/20 shadow-sm"
                         style={{ backgroundColor: localBedColors.blanket }}
                       />
                     </div>
-                    <p className="text-[11px] text-slate-500">Folded fleece bedtime blanket</p>
+                    <p className="text-[11px] text-slate-500">{t("Folded fleece bedtime blanket")}</p>
                     {selectedBedPart === "blanket" && (
                       <span className="absolute -top-1.5 -right-1.5 bg-amber-500 text-white rounded-full p-0.5 text-[9px] font-bold">
                         <Check className="w-3 h-3" />
@@ -292,8 +300,10 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
               {/* Color Swatch Picker */}
               <div>
                 <label className="text-xs font-black uppercase tracking-wider text-slate-500 mb-2 flex items-center justify-between">
-                  <span>2. Pick Color for {selectedBedPart.toUpperCase()}</span>
-                  <span className="text-[11px] font-medium text-amber-700">Instant 3D Preview</span>
+                  <span>
+                    2. {t("Pick Color for {part}", { part: t(BED_PART_LABEL[selectedBedPart]) })}
+                  </span>
+                  <span className="text-[11px] font-medium text-amber-700">{t("Instant 3D Preview")}</span>
                 </label>
 
                 <div className="grid grid-cols-7 gap-2.5 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -304,7 +314,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                         key={palette.hex}
                         id={`palette-${palette.name.toLowerCase().replace(/\s+/g, "-")}`}
                         onClick={() => handleColorSelect(palette.hex)}
-                        title={palette.name}
+                        title={t(palette.name)}
                         className={`group flex flex-col items-center gap-1.5 p-1.5 rounded-xl transition-all ${
                           isSelected
                             ? "ring-2 ring-amber-500 ring-offset-2 scale-105 bg-amber-50/60"
@@ -318,7 +328,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                           {isSelected && <Check className="w-4 h-4 text-white drop-shadow" />}
                         </div>
                         <span className="text-[10px] font-semibold text-slate-600 truncate max-w-[60px] text-center">
-                          {palette.name}
+                          {t(palette.name)}
                         </span>
                       </button>
                     );
@@ -333,26 +343,26 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                     <div
                       className="w-6 h-6 rounded-full border-2 border-white shadow-sm"
                       style={{ backgroundColor: localBedColors.frame }}
-                      title="Frame Color"
+                      title={t("Frame Color")}
                     />
                     <div
                       className="w-6 h-6 rounded-full border-2 border-white shadow-sm"
                       style={{ backgroundColor: localBedColors.cushion }}
-                      title="Cushion Color"
+                      title={t("Cushion Color")}
                     />
                     <div
                       className="w-6 h-6 rounded-full border-2 border-white shadow-sm"
                       style={{ backgroundColor: localBedColors.blanket }}
-                      title="Blanket Color"
+                      title={t("Blanket Color")}
                     />
                   </div>
                   <span className="text-xs font-bold text-slate-700">
-                    Active Bed Color Scheme
+                    {t("Active Bed Color Scheme")}
                   </span>
                 </div>
 
                 <span className="text-xs text-emerald-600 font-bold flex items-center gap-1">
-                  <Check className="w-3.5 h-3.5" /> Saved & Active in Room
+                  <Check className="w-3.5 h-3.5" /> {t("Saved & Active in Room")}
                 </span>
               </div>
             </div>
@@ -364,10 +374,9 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
               <div className="bg-amber-100/60 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 flex items-start gap-3">
                 <span className="text-xl">🦴</span>
                 <div>
-                  <p className="font-bold text-amber-950 mb-0.5">Room Floor Toy</p>
+                  <p className="font-bold text-amber-950 mb-0.5">{t("Room Floor Toy")}</p>
                   <p>
-                    Choose which toy sits on the rug inside the house. Click the toy anytime in the
-                    room to watch your dog trot over and squeak it!
+                    {t("Choose which toy sits on the rug inside the house. Click the toy anytime in the room to watch your dog trot over and squeak it!")}
                   </p>
                 </div>
               </div>
@@ -392,19 +401,19 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                           <span className="text-3xl">{toy.icon}</span>
                           {isActive ? (
                             <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-bold rounded-full border border-emerald-300 flex items-center gap-1">
-                              <Check className="w-3 h-3" /> In House
+                              <Check className="w-3 h-3" /> {t("In House")}
                             </span>
                           ) : (
                             <div className="flex items-center gap-1 font-bold text-amber-600 text-xs bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                               <Coins className="w-3 h-3 fill-amber-500" />
-                              <span>{toy.price === 0 ? "Free" : toy.price}</span>
+                              <span>{toy.price === 0 ? t("Free") : toy.price}</span>
                             </div>
                           )}
                         </div>
 
-                        <h4 className="text-sm font-bold text-slate-800 mb-1">{toy.name}</h4>
+                        <h4 className="text-sm font-bold text-slate-800 mb-1">{t(toy.name)}</h4>
                         <p className="text-xs text-slate-500 leading-relaxed mb-3">
-                          {toy.description}
+                          {t(toy.description)}
                         </p>
                       </div>
 
@@ -424,13 +433,13 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
                         }`}
                       >
                         {isActive ? (
-                          "Currently in House"
+                          t("Currently in House")
                         ) : toy.price === 0 ? (
-                          "Place in House"
+                          t("Place in House")
                         ) : canAfford ? (
-                          `Place in House (${toy.price} Coins)`
+                          t("Place in House ({price} Coins)", { price: toy.price })
                         ) : (
-                          "Need More Coins"
+                          t("Need More Coins")
                         )}
                       </button>
                     </div>
@@ -444,7 +453,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
         {/* Footer */}
         <div className="bg-white border-t border-slate-100 px-6 py-3.5 flex items-center justify-between">
           <p className="text-xs text-slate-500">
-            Changes apply instantly to your 3D dog and house!
+            {t("Changes apply instantly to your 3D dog and house!")}
           </p>
           <button
             id="done-shop-button"
@@ -454,7 +463,7 @@ export const HouseShopModal: React.FC<HouseShopModalProps> = ({
             }}
             className="px-6 py-2 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white font-bold rounded-xl text-sm shadow-md transition"
           >
-            Done
+            {t("Done")}
           </button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Play, Settings as SettingsIcon, Heart, Sparkles } from "lucide-react";
+import { Play, Settings as SettingsIcon, Heart, Sparkles, Swords } from "lucide-react";
 import {
   getSplashes,
   translate,
@@ -11,19 +11,22 @@ interface MainMenuProps {
   dogName: string;
   onStart: () => void;
   onOpenSettings: () => void;
+  onOpenDungeons?: () => void;
 }
 
 const SPLASH_SLOTS = 4;
 
 /**
  * Title screen: the dog's name, a cluster of little speech splashes in the
- * upper right, a Start button, and Settings underneath.
+ * upper right, a Start button, a full-colour Happy & Dungeons launch button
+ * and Settings underneath.
  */
 export const MainMenu: React.FC<MainMenuProps> = ({
   language,
   dogName,
   onStart,
   onOpenSettings,
+  onOpenDungeons,
 }) => {
   const pool = useMemo(() => getSplashes(language), [language]);
   const t = useCallbackT(language);
@@ -105,7 +108,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </div>
       </div>
 
-      {/* ===== Start + Settings ===== */}
+      {/* ===== Start + Happy & Dungeons + Settings ===== */}
       <div className="relative z-10 mt-10 sm:mt-14 flex flex-col items-center gap-3.5">
         <button
           onClick={onStart}
@@ -114,6 +117,19 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-white" />
           {t("start")}
         </button>
+
+        {onOpenDungeons && (
+          <button
+            onClick={onOpenDungeons}
+            className="group relative flex items-center justify-center gap-3 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-[#F59E0B] via-[#F97316] to-[#EA580C] hover:from-[#FBBF24] hover:via-[#FB923C] hover:to-[#F97316] active:scale-95 text-white font-black text-sm sm:text-base tracking-wide shadow-[0_10px_30px_rgba(249,115,22,0.4)] transition-all cursor-pointer border-b-4 border-[#B45309] active:border-b-1"
+          >
+            <Swords className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow" />
+            <span className="drop-shadow-sm">Happy &amp; Dungeons</span>
+            <span className="ml-1 rounded-full bg-white/25 px-2 py-0.5 text-[9px] font-black tracking-widest uppercase">
+              {t("Play")}
+            </span>
+          </button>
+        )}
 
         <button
           onClick={onOpenSettings}

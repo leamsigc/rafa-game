@@ -1,6 +1,7 @@
 import React from "react";
 import { X, Coins, Check, ShoppingBag } from "lucide-react";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface ToolShopModalProps {
   coins: number;
@@ -21,6 +22,7 @@ export const ToolShopModal: React.FC<ToolShopModalProps> = ({
   onBuyAxe,
   onClose,
 }) => {
+  const t = useT();
   const canAfford = coins >= AXE_PRICE;
 
   return (
@@ -32,9 +34,9 @@ export const ToolShopModal: React.FC<ToolShopModalProps> = ({
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-black leading-tight">Tool Store</h2>
+              <h2 className="text-lg font-black leading-tight">{t("Tool Store")}</h2>
               <p className="text-[11px] text-amber-100 font-medium">
-                Quality tools for adventurous dogs
+                {t("Quality tools for adventurous dogs")}
               </p>
             </div>
           </div>
@@ -44,7 +46,7 @@ export const ToolShopModal: React.FC<ToolShopModalProps> = ({
               onClose();
             }}
             className="p-1.5 rounded-full bg-white/10 hover:bg-white/25 transition"
-            aria-label="Close Tool Store"
+            aria-label={t("Close Tool Store")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -54,17 +56,16 @@ export const ToolShopModal: React.FC<ToolShopModalProps> = ({
           <div className="flex items-start gap-4">
             <div className="text-5xl leading-none drop-shadow-sm">🪓</div>
             <div className="flex-1">
-              <h3 className="text-lg font-black text-stone-800">Lumberjack Axe</h3>
+              <h3 className="text-lg font-black text-stone-800">{t("Lumberjack Axe")}</h3>
               <p className="text-xs text-stone-500 leading-relaxed mt-1">
-                A sturdy steel axe with a wooden handle. Buy it and you can chop the
-                woodpile on the chopping block for coins — every swing pays out!
+                {t("A sturdy steel axe with a wooden handle. Buy it and you can chop the woodpile on the chopping block for coins — every swing pays out!")}
               </p>
             </div>
           </div>
 
           <div className="mt-5 flex items-center justify-between bg-stone-50 border border-stone-200 rounded-2xl px-4 py-3">
             <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-              Price
+              {t("Price")}
             </span>
             <span className="flex items-center gap-1.5 font-black text-amber-600">
               <Coins className="w-4 h-4 fill-amber-500" /> {AXE_PRICE}
@@ -74,7 +75,7 @@ export const ToolShopModal: React.FC<ToolShopModalProps> = ({
           <div className="mt-4">
             {ownsAxe ? (
               <div className="w-full py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-sm flex items-center justify-center gap-2">
-                <Check className="w-4 h-4" /> You already own the axe — go chop the woodpile!
+                <Check className="w-4 h-4" /> {t("You already own the axe — go chop the woodpile!")}
               </div>
             ) : (
               <button
@@ -90,7 +91,9 @@ export const ToolShopModal: React.FC<ToolShopModalProps> = ({
                 }`}
               >
                 <Coins className="w-4 h-4 fill-current" />
-                {canAfford ? `Buy the Axe for ${AXE_PRICE} Coins` : "Need More Coins"}
+                {canAfford
+                  ? t("Buy the Axe for {price} Coins", { price: AXE_PRICE })
+                  : t("Need More Coins")}
               </button>
             )}
           </div>
@@ -104,7 +107,7 @@ export const ToolShopModal: React.FC<ToolShopModalProps> = ({
             }}
             className="px-5 py-2 bg-stone-700 hover:bg-stone-800 text-white font-bold rounded-xl text-sm transition"
           >
-            Leave the counter
+            {t("Leave the counter")}
           </button>
         </div>
       </div>

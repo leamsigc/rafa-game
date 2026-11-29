@@ -168,6 +168,11 @@ export class LobbyScene {
     this.dogs.delete(id);
   }
 
+  /** Ids of the dogs currently in the lobby (used to diff member snapshots). */
+  dogsSnapshot(): string[] {
+    return [...this.dogs.keys()];
+  }
+
   private freeSlot(): number {
     const used = new Set([...this.dogs.values()].map((d) => d.slot));
     for (let i = 0; i < SLOT_POSITIONS.length; i++) {

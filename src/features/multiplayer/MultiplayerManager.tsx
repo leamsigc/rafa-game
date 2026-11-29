@@ -4,6 +4,7 @@ import { MultiplayerClient, MpSnapshot } from "./mpClient";
 import { LobbyScene } from "./LobbyScene";
 import { MembersPanel } from "./MembersPanel";
 import { GroupScoreboard } from "./GroupScoreboard";
+import { useT } from "../i18n/I18nContext";
 
 export type MpStage = "menu" | "searching" | "lobby";
 
@@ -54,6 +55,7 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
   onToggleMembers,
   onToggleScoreboard,
 }) => {
+  const t = useT();
   const lobbyRef = useRef<HTMLDivElement | null>(null);
   const lobbySceneRef = useRef<LobbyScene | null>(null);
   const [joinCode, setJoinCode] = useState("");
@@ -123,8 +125,8 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
               🛰️
             </div>
             <div>
-              <h2 className="text-xl font-black tracking-wide">MULTIPLAYER</h2>
-              <p className="text-xs text-slate-400">from the little machine on the path</p>
+              <h2 className="text-xl font-black tracking-wide">{t("MULTIPLAYER")}</h2>
+              <p className="text-xs text-slate-400">{t("from the little machine on the path")}</p>
             </div>
           </div>
 
@@ -134,15 +136,15 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
                 <Radar className="w-24 h-24 text-sky-400 animate-spin" style={{ animationDuration: "2.5s" }} />
                 <span className="absolute inset-0 flex items-center justify-center text-2xl">🔍</span>
               </div>
-              <p className="font-bold">Search system active...</p>
+              <p className="font-bold">{t("Search system active...")}</p>
               <p className="text-sm text-slate-400">
-                Hunting for group <span className="font-mono font-bold text-sky-300">{searchingCode}</span>
+                {t("Hunting for group")} <span className="font-mono font-bold text-sky-300">{searchingCode}</span>
               </p>
               <button
                 onClick={onCancelSearch}
                 className="mt-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-semibold transition-colors"
               >
-                Cancel search
+                {t("Cancel search")}
               </button>
             </div>
           ) : (
@@ -158,7 +160,7 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
                 className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 font-black text-base transition-colors cursor-pointer active:scale-[0.99]"
               >
                 <Sparkles className="w-5 h-5" />
-                {creating ? "Making your group..." : "Make a Group"}
+                {creating ? t("Making your group...") : t("Make a Group")}
               </button>
               <button
                 onClick={() => setJoinFormOpen((v) => !v)}
@@ -169,13 +171,13 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
                 }`}
               >
                 <Users className="w-5 h-5" />
-                Join a Group
+                {t("Join a Group")}
               </button>
 
               {joinFormOpen && (
                 <>
                   <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-                    <span className="flex-1 h-px bg-white/10" /> enter a friend's group code{" "}
+                    <span className="flex-1 h-px bg-white/10" /> {t("enter a friend's group code")}{" "}
                     <span className="flex-1 h-px bg-white/10" />
                   </div>
                   <form
@@ -198,13 +200,13 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
                       disabled={!joinCode.trim()}
                       className="px-4 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 font-bold transition-colors cursor-pointer"
                     >
-                      Join
+                      {t("Join")}
                     </button>
                   </form>
                 </>
               )}
               <button onClick={onCloseMenu} className="mt-4 w-full text-sm text-slate-400 hover:text-white transition-colors">
-                Close
+                {t("Close")}
               </button>
             </>
           )}
@@ -226,9 +228,9 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
 
         {/* Top bar: group code + leave */}
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 rounded-2xl bg-slate-900/85 border border-white/15 px-4 py-2.5 text-white shadow-xl backdrop-blur-md">
-          <span className="text-[10px] uppercase tracking-widest text-slate-400">Group code</span>
+          <span className="text-[10px] uppercase tracking-widest text-slate-400">{t("Group code")}</span>
           <span className="font-mono font-black text-lg tracking-widest text-sky-300">{snapshot.code}</span>
-          <button onClick={copyCode} className="p-1.5 rounded-lg hover:bg-white/10 transition-colors" aria-label="Copy code">
+          <button onClick={copyCode} className="p-1.5 rounded-lg hover:bg-white/10 transition-colors" aria-label={t("Copy code")}>
             {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
           </button>
           <span className="w-px h-5 bg-white/15" />
@@ -237,7 +239,7 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 text-xs font-bold transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Leave
+            {t("Leave")}
           </button>
         </div>
 
@@ -248,7 +250,7 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
             className={`p-2.5 rounded-xl border transition-colors ${
               showMembers ? "bg-sky-500/30 border-sky-400/50" : "bg-slate-900/80 border-white/15 hover:bg-white/10"
             } text-white`}
-            aria-label="Toggle members"
+            aria-label={t("Toggle members")}
           >
             <Users className="w-5 h-5" />
           </button>
@@ -257,7 +259,7 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
             className={`p-2.5 rounded-xl border transition-colors ${
               showScoreboard ? "bg-amber-500/30 border-amber-400/50" : "bg-slate-900/80 border-white/15 hover:bg-white/10"
             } text-white`}
-            aria-label="Toggle scoreboard"
+            aria-label={t("Toggle scoreboard")}
           >
             <Trophy className="w-5 h-5" />
           </button>
@@ -272,11 +274,11 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
                 className="flex items-center gap-2 px-6 py-4 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-black text-lg shadow-[0_0_30px_rgba(251,191,36,0.5)] animate-pulse transition-colors"
               >
                 <Play className="w-6 h-6" />
-                START EXPEDITION
+                {t("START EXPEDITION")}
               </button>
             ) : (
               <p className="text-slate-400 text-sm bg-slate-900/70 rounded-xl px-3 py-2 border border-white/10">
-                Waiting for the host to launch...
+                {t("Waiting for the host to launch...")}
               </p>
             )
           ) : (
@@ -285,7 +287,7 @@ export const MultiplayerManager: React.FC<MultiplayerManagerProps> = ({
               className="flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-black text-base shadow-xl transition-colors"
             >
               <Sparkles className="w-5 h-5" />
-              Expedition live — play together!
+              {t("Expedition live — play together!")}
             </button>
           )}
         </div>

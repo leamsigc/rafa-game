@@ -1,7 +1,7 @@
 import React from "react";
 import { Check, Globe, X } from "lucide-react";
 import {
-  LANGUAGES,
+  SUPPORTED_LANGUAGES,
   REGION_LABEL,
   REGION_ORDER,
   getLanguage,
@@ -64,20 +64,20 @@ export const LanguagePicker: React.FC<LanguagePickerProps> = ({
           <span className="text-xl leading-none">{current.flag}</span>
           <span className="font-black text-sm">{current.native}</span>
           <span className="text-[11px] text-[#386641]/60 font-medium">
-            {REGION_LABEL[current.region]}
+            {t(REGION_LABEL[current.region])}
           </span>
         </div>
 
         {/* Language groups */}
         <div className="overflow-y-auto px-4 py-3 space-y-5 flex-1">
           {REGION_ORDER.map((region) => {
-            const langs = LANGUAGES.filter((l) => l.region === region);
+            const langs = SUPPORTED_LANGUAGES.filter((l) => l.region === region);
             if (langs.length === 0) return null;
             return (
               <section key={region}>
                 <h4 className="flex items-center gap-2 text-[11px] font-black tracking-[0.18em] uppercase text-[#386641]/55 mb-2 px-1">
                   <span className="text-sm leading-none">{REGION_FLAG[region]}</span>
-                  {REGION_LABEL[region]}
+                  {t(REGION_LABEL[region])}
                   <span className="flex-1 h-px bg-[#386641]/10" />
                   <span className="text-[#386641]/40">{langs.length}</span>
                 </h4>
@@ -118,7 +118,10 @@ export const LanguagePicker: React.FC<LanguagePickerProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#386641]/15 bg-white/40">
+        <div className="px-5 py-3 border-t border-[#386641]/15 bg-white/40 space-y-2">
+          <p className="text-center text-[10px] font-bold text-[#386641]/60">
+            🌍 {t("More languages coming soon")}
+          </p>
           <button
             onClick={onClose}
             className="w-full py-2.5 rounded-xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-sm transition-colors cursor-pointer"

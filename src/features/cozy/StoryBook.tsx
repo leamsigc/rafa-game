@@ -116,7 +116,9 @@ export const StoryBook: React.FC<StoryBookProps> = ({
 
           {!loading && error && !current && (
             <div className="flex-1 flex flex-col items-center justify-center gap-4 py-16 text-center">
-              <p className="text-sm font-bold text-[#BC4749]">{error}</p>
+              <p className="text-sm font-bold text-[#BC4749]">
+                {t("The story could not be loaded. Please try again.")}
+              </p>
               <button
                 onClick={generate}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-sm cursor-pointer"

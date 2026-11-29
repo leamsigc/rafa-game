@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { X, Play, RotateCcw, Zap, Trophy } from "lucide-react";
 import confetti from "canvas-confetti";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface FetchMiniGameProps {
   dogName: string;
@@ -21,12 +22,13 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
   onClose,
   onGameComplete,
 }) => {
+  const t = useT();
   const mountRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>("aim");
   const [angle, setAngle] = useState(0);
   const [power, setPower] = useState(65);
   const [score, setScore] = useState(0);
-  const [statusText, setStatusText] = useState("Aim, then throw the ball! 🎾");
+  const [statusText, setStatusText] = useState(() => t("Aim, then throw the ball! 🎾"));
   const [finished, setFinished] = useState(false);
 
   const phaseRef = useRef<Phase>("aim");
@@ -215,7 +217,7 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
       sim.chaseState = "wait";
       sim.chaseTimer = 0;
       setPhaseBoth("flying");
-      setStatusText("Ball away! 🌀");
+      setStatusText(t("Ball away! 🌀"));
       sound.playWhistle();
     };
     (mount as unknown as { __startThrow?: () => void }).__startThrow = startThrow;
@@ -261,7 +263,7 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
               sim.chaseTimer = 0;
               if (phaseRef.current === "flying") {
                 setPhaseBoth("chase");
-                setStatusText(willFlop ? `${dogName} is eyeing the ball... 😴` : `${dogName} sprints after it! 🏃`);
+                setStatusText(willFlop ? t("{dog} is eyeing the ball... 😴", { dog: dogName }) : t("{dog} sprints after it! 🏃", { dog: dogName }));
               }
             }
           }
@@ -287,9 +289,9 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
             sim.chaseState = "flop";
             sim.flopTimer = 0;
             setPhaseBoth("flopped");
-            setStatusText(`${dogName} flopped down for a nap instead! 😴`);
+            setStatusText(t("{dog} flopped down for a nap instead! 😴", { dog: dogName }));
             sound.playBark("low");
-            window.setTimeout(() => finish(10, 2, 3, "Too pooped — but cute! +10 pts consolation 🌙"), 1400);
+            window.setTimeout(() => finish(10, 2, 3, t("Too pooped — but cute! +10 pts consolation 🌙")), 1400);
           } else if (sim.chaseTimer >= reactionDelay) {
             sim.chaseState = "run";
           }
@@ -300,7 +302,7 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
           if (dist < 0.55) {
             sim.chaseState = "grabbed";
             ball.visible = false;
-            setStatusText(`Got it! Bringing it back! 🎾`);
+            setStatusText(t("Got it! Bringing it back! 🎾"));
             sound.playBark("high");
           } else {
             toTarget.normalize();
@@ -330,7 +332,7 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
             body.position.y = 0.72;
             ball.visible = true;
             ball.position.set(0, 1.6, 1.5);
-            finish(finalScore, coins, energyUsed, `Fetch complete in ${fetchTime.toFixed(1)}s! 🏆 +${finalScore} pts`);
+            finish(finalScore, coins, energyUsed, t("Fetch complete in {time}s! 🏆 +{points} pts", { time: fetchTime.toFixed(1), points: finalScore }));
           } else {
             toHome.normalize();
             dog.position.addScaledVector(toHome, dogSpeed * dt);
@@ -398,22 +400,22 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-[#A7C957] rounded-xl text-lg">🎾</div>
             <div>
-              <h3 className="text-sm font-black text-white leading-none">Fetch Arena — {dogName}</h3>
+              <h3 className="text-sm font-black text-white leading-none">{t("Fetch Arena — {dog}", { dog: dogName })}</h3>
               <p className="text-[11px] text-white/70 mt-1 flex items-center gap-1">
-                <Zap className="w-3 h-3" /> Energy {dogEnergy}% {dogEnergy < 30 ? "— low energy, slower pup!" : "— full speed ahead!"}
+                <Zap className="w-3 h-3" /> {t("Energy {n}%", { n: dogEnergy })} {dogEnergy < 30 ? t("— low energy, slower pup!") : t("— full speed ahead!")}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {score > 0 && (
               <span className="text-xs font-black px-3 py-1.5 rounded-full bg-[#A7C957] text-[#1d3325] flex items-center gap-1">
-                <Trophy className="w-3.5 h-3.5" /> {score} pts
+                <Trophy className="w-3.5 h-3.5" /> {t("{score} pts", { score })}
               </span>
             )}
             <button
               onClick={onClose}
               className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label="Close fetch game"
+              aria-label={t("Close fetch game")}
             >
               <X className="w-5 h-5" />
             </button>
@@ -427,7 +429,7 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
           {phase === "aim" && !finished && (
             <div className="grid grid-cols-2 gap-3">
               <label className="text-[11px] font-bold text-white/70">
-                Angle: {angle}°
+                {t("Angle: {angle}°", { angle })}
                 <input
                   type="range"
                   min={-30}
@@ -438,7 +440,7 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
                 />
               </label>
               <label className="text-[11px] font-bold text-white/70">
-                Power: {power}%
+                {t("Power: {power}%", { power })}
                 <input
                   type="range"
                   min={30}
@@ -456,7 +458,7 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
                 onClick={handleThrow}
                 className="flex-1 py-2.5 rounded-xl text-sm font-black bg-[#A7C957] hover:bg-[#97b949] text-[#1d3325] flex items-center justify-center gap-2 transition active:scale-98 cursor-pointer"
               >
-                <Play className="w-4 h-4 fill-current" /> Throw the ball!
+                <Play className="w-4 h-4 fill-current" /> {t("Throw the ball!")}
               </button>
             )}
             {finished && (
@@ -464,12 +466,12 @@ export const FetchMiniGame: React.FC<FetchMiniGameProps> = ({
                 onClick={onClose}
                 className="flex-1 py-2.5 rounded-xl text-sm font-black bg-[#A7C957] hover:bg-[#97b949] text-[#1d3325] flex items-center justify-center gap-2 transition active:scale-98 cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" /> Collect & Close
+                <RotateCcw className="w-4 h-4" /> {t("Collect & Close")}
               </button>
             )}
             {(phase === "chase" || phase === "flying" || phase === "return") && (
               <div className="flex-1 py-2.5 text-center text-xs font-bold text-white/60">
-                {dogName} is on it... 👀
+                {t("{dog} is on it... 👀", { dog: dogName })}
               </div>
             )}
           </div>

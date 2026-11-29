@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Link2,
   BookOpen,
+  Globe,
 } from "lucide-react";
 import { DogBreed, HolidayId, LinkedAccount, PetStats } from "../../types/pet";
 import { TimeOfDay } from "../dog3d/ParkScene";
@@ -26,9 +27,17 @@ import { BADGE_CASE } from "../achievements/badgeCaseData";
 import { BadgeCase } from "../achievements/BadgeCase";
 import { getLifetime } from "../journal/dayJournal";
 import { getLevelInfo, MAX_LEVEL } from "../leveling/leveling";
+import {
+  SUPPORTED_LANGUAGES,
+  REGION_LABEL,
+  REGION_ORDER,
+  getLanguage,
+  type LanguageId,
+} from "../i18n/i18n";
+import { useT } from "../i18n/I18nContext";
 import dogAvatar from "../../assets/images/dog_avatar_1788547305164.jpg";
 
-export type SettingsTab = "audio" | "pet" | "environment" | "achievements" | "account";
+export type SettingsTab = "audio" | "pet" | "environment" | "achievements" | "account" | "language";
 
 interface SettingsModalProps {
   currentBreed: DogBreed;
@@ -39,11 +48,13 @@ interface SettingsModalProps {
   stats: PetStats;
   account: LinkedAccount | null;
   holiday: HolidayId;
+  language: LanguageId;
   onUpdateTimeOfDay: (time: TimeOfDay) => void;
   onUpdateFollowCamera: (follow: boolean) => void;
   onUpdateBreed: (breed: DogBreed) => void;
   onUpdateCollar: (collar: string) => void;
   onUpdateName: (name: string) => void;
+  onSelectLanguage: (language: LanguageId) => void;
   onLinkAccount: () => void;
   onOpenBreedJournal: () => void;
   onOpenScoreboard: () => void;
@@ -79,11 +90,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   stats,
   account,
   holiday,
+  language,
   onUpdateTimeOfDay,
   onUpdateFollowCamera,
   onUpdateBreed,
   onUpdateCollar,
   onUpdateName,
+  onSelectLanguage,
   onLinkAccount,
   onOpenBreedJournal,
   onOpenScoreboard,
@@ -91,6 +104,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   initialTab = "audio",
   onPinBadge,
 }) => {
+  const t = useT();
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [achievementsSubTab, setAchievementsSubTab] = useState<"milestones" | "badgeCase">(
     "badgeCase"
@@ -160,7 +174,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-black text-white truncate">{dogName}</h3>
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#A7C957]/25 text-[#F2E8CF] border border-[#A7C957]/40 shrink-0">
-                  Lvl {levelInfo.level}
+                  {t("Lvl")} {levelInfo.level}
                 </span>
               </div>
               <div className="mt-1 flex items-center gap-2">
@@ -172,7 +186,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <span className="text-[10px] font-bold text-[#A7C957] whitespace-nowrap">
                   {levelInfo.isMax
-                    ? "MAX"
+                    ? t("MAX")
                     : `${levelInfo.xpIntoLevel}/${levelInfo.xpForNext} XP`}
                 </span>
               </div>
@@ -182,10 +196,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {!account && (
               <button
                 onClick={() => { sound.playButtonTap(); onLinkAccount(); }}
-                title="Link your Google account (+100 XP, +50 Coins, verified shield on the scoreboard)"
+                title={t("Link your Google account (+100 XP, +50 Coins, verified shield on the scoreboard)")}
                 className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-[11px] shadow flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
               >
-                <Link2 className="w-3.5 h-3.5" /> Link Account
+                <Link2 className="w-3.5 h-3.5" /> {t("Link Account")}
               </button>
             )}
             {account && (
@@ -213,7 +227,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Music className="w-3.5 h-3.5 text-[#386641]" />
-            <span>Audio</span>
+            <span>{t("Audio")}</span>
           </button>
           <button
             onClick={() => setActiveTab("pet")}
@@ -224,7 +238,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Palette className="w-3.5 h-3.5 text-[#386641]" />
-            <span>Pet Styling</span>
+            <span>{t("Pet Styling")}</span>
           </button>
           <button
             onClick={() => setActiveTab("environment")}
@@ -235,7 +249,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Camera className="w-3.5 h-3.5 text-[#386641]" />
-            <span>Atmosphere</span>
+            <span>{t("Atmosphere")}</span>
           </button>
           <button
             onClick={() => setActiveTab("achievements")}
@@ -246,7 +260,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Trophy className="w-3.5 h-3.5 text-amber-500" />
-            <span>Achievements</span>
+            <span>{t("Achievements")}</span>
           </button>
           <button
             onClick={() => setActiveTab("account")}
@@ -257,7 +271,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
-            <span>Account & Sync</span>
+            <span>{t("Account & Sync")}</span>
+          </button>
+          <button
+            onClick={() => setActiveTab("language")}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-t-xl font-bold text-xs transition-all cursor-pointer shrink-0 ${
+              activeTab === "language"
+                ? "bg-[#F2E8CF] text-[#386641] border-t-2 border-x border-b-0 border-[#386641]/20 shadow-xs"
+                : "text-[#386641]/70 hover:text-[#386641] hover:bg-white/60"
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5 text-emerald-600" />
+            <span>{t("Language")}</span>
           </button>
         </div>
 
@@ -276,14 +301,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <h4 className="text-sm font-black text-[#386641]">
-                          Park Ambient Track
+                          {t("Park Ambient Track")}
                         </h4>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#A7C957]/40 text-[#386641]">
-                          Looping Birds & Breeze
+                          {t("Looping Birds & Breeze")}
                         </span>
                       </div>
                       <p className="text-xs text-[#386641]/70 mt-0.5">
-                        Soft birds chirping, gentle rustling leaves, and natural breeze
+                        {t("Soft birds chirping, gentle rustling leaves, and natural breeze")}
                       </p>
                     </div>
                   </div>
@@ -291,7 +316,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {/* Toggle Button */}
                   <button
                     onClick={handleToggleAmbient}
-                    title={audioSettings.ambientEnabled ? "Mute Ambient Track" : "Enable Ambient Track"}
+                    title={audioSettings.ambientEnabled ? t("Mute Ambient Track") : t("Enable Ambient Track")}
                     className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
                       audioSettings.ambientEnabled
                         ? "bg-[#386641] text-[#F2E8CF]"
@@ -301,12 +326,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {audioSettings.ambientEnabled ? (
                       <>
                         <Volume2 className="w-3.5 h-3.5 text-[#A7C957]" />
-                        <span>Active</span>
+                        <span>{t("Active")}</span>
                       </>
                     ) : (
                       <>
                         <VolumeX className="w-3.5 h-3.5" />
-                        <span>Muted</span>
+                        <span>{t("Muted")}</span>
                       </>
                     )}
                   </button>
@@ -317,7 +342,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex items-center justify-between text-xs font-bold mb-1.5 text-[#386641]/80">
                     <span className="flex items-center gap-1">
                       <Volume1 className="w-3.5 h-3.5" />
-                      Ambient Volume
+                      {t("Ambient Volume")}
                     </span>
                     <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-[#F2E8CF] text-[#386641]">
                       {Math.round(audioSettings.ambientVolume * 100)}%
@@ -337,13 +362,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {/* Quick Test Bird Chirp Action */}
                 <div className="flex items-center justify-between pt-1 border-t border-[#386641]/10 text-xs">
                   <span className="text-[11px] text-[#386641]/70 italic">
-                    Procedural songbird audio synthesizer
+                    {t("Procedural songbird audio synthesizer")}
                   </span>
                   <button
                     onClick={handleTestBirdChirp}
                     className="px-2.5 py-1 rounded-lg bg-[#A7C957]/30 hover:bg-[#A7C957]/50 text-[#386641] font-bold text-[11px] transition-colors cursor-pointer flex items-center gap-1"
                   >
-                    <span>🎶 Test Bird Chirp</span>
+                    <span>{t("🎶 Test Bird Chirp")}</span>
                   </button>
                 </div>
               </div>
@@ -356,16 +381,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <Sparkles className="w-4 h-4 text-[#BC4749]" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-black text-[#386641]">Sound Effects (SFX)</h4>
+                      <h4 className="text-sm font-black text-[#386641]">{t("Sound Effects (SFX)")}</h4>
                       <p className="text-xs text-[#386641]/70 mt-0.5">
-                        Interactive barks, ball bounces, treat crunches & whistles
+                        {t("Interactive barks, ball bounces, treat crunches & whistles")}
                       </p>
                     </div>
                   </div>
 
                   <button
                     onClick={handleToggleSfx}
-                    title={audioSettings.sfxEnabled ? "Mute SFX" : "Enable SFX"}
+                    title={audioSettings.sfxEnabled ? t("Mute SFX") : t("Enable SFX")}
                     className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
                       audioSettings.sfxEnabled
                         ? "bg-[#386641] text-[#F2E8CF]"
@@ -375,12 +400,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {audioSettings.sfxEnabled ? (
                       <>
                         <Volume2 className="w-3.5 h-3.5 text-[#A7C957]" />
-                        <span>Active</span>
+                        <span>{t("Active")}</span>
                       </>
                     ) : (
                       <>
                         <VolumeX className="w-3.5 h-3.5" />
-                        <span>Muted</span>
+                        <span>{t("Muted")}</span>
                       </>
                     )}
                   </button>
@@ -391,7 +416,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex items-center justify-between text-xs font-bold mb-1.5 text-[#386641]/80">
                     <span className="flex items-center gap-1">
                       <Volume1 className="w-3.5 h-3.5" />
-                      SFX Volume
+                      {t("SFX Volume")}
                     </span>
                     <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-[#F2E8CF] text-[#386641]">
                       {Math.round(audioSettings.sfxVolume * 100)}%
@@ -411,13 +436,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {/* Test Bark Action */}
                 <div className="flex items-center justify-between pt-1 border-t border-[#386641]/10 text-xs">
                   <span className="text-[11px] text-[#386641]/70 italic">
-                    Realistic canine bark with vocal resonance
+                    {t("Realistic canine bark with vocal resonance")}
                   </span>
                   <button
                     onClick={handleTestBark}
                     className="px-2.5 py-1 rounded-lg bg-[#BC4749]/15 hover:bg-[#BC4749]/25 text-[#BC4749] font-bold text-[11px] transition-colors cursor-pointer flex items-center gap-1"
                   >
-                    <span>🐕 Test Bark</span>
+                    <span>{t("🐕 Test Bark")}</span>
                   </button>
                 </div>
               </div>
@@ -427,7 +452,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="flex items-center justify-between text-xs font-bold text-[#386641]">
                   <span className="flex items-center gap-1.5">
                     <Volume2 className="w-4 h-4 text-[#386641]" />
-                    Master Volume
+                    {t("Master Volume")}
                   </span>
                   <span className="font-mono text-xs px-2.5 py-0.5 rounded-md bg-[#386641] text-[#F2E8CF]">
                     {Math.round(audioSettings.masterVolume * 100)}%
@@ -462,7 +487,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center gap-2">
                       <h4 className="text-sm font-black text-[#386641] truncate">{dogName}</h4>
                       <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#A7C957]/40 text-[#386641] border border-[#6A994E]/30">
-                        Lvl {levelInfo.level}
+                        {t("Lvl")} {levelInfo.level}
                       </span>
                     </div>
                     <div className="mt-2">
@@ -472,7 +497,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </span>
                         <span>
                           {levelInfo.isMax
-                            ? "MAX LEVEL"
+                            ? t("MAX LEVEL")
                             : `${levelInfo.xpIntoLevel} / ${levelInfo.xpForNext}`}
                         </span>
                       </div>
@@ -484,22 +509,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                       <p className="mt-1.5 text-[10px] text-[#386641]/65 font-medium">
                         {levelInfo.isMax
-                          ? `Legendary! ${dogName} reached the maximum level (${MAX_LEVEL}).`
-                          : `${levelInfo.xpToNext} XP to Level ${levelInfo.level + 1}`}
+                          ? `${t("Legendary! {name} reached the maximum level ({n}).", { name: dogName, n: MAX_LEVEL })}`
+                          : `${t("{n} XP to Level {m}", { n: levelInfo.xpToNext, m: levelInfo.level + 1 })}`}
                       </p>
                     </div>
                   </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between text-[10px] text-[#386641]/60 font-medium">
-                  <span>Total XP: {stats.xp}</span>
-                  <span>Max level {MAX_LEVEL}</span>
+                  <span>{t("Total XP: {n}", { n: stats.xp })}</span>
+                  <span>{t("Max level {n}", { n: MAX_LEVEL })}</span>
                 </div>
               </div>
 
               {/* Pet Name Input */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#386641] mb-1.5">
-                  Companion Name
+                  {t("Companion Name")}
                 </label>
                 <input
                   type="text"
@@ -513,7 +538,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Breed Selection */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#386641] mb-2">
-                  Select Breed & Fur Coat
+                  {t("Select Breed & Fur Coat")}
                 </label>
                 <div className="grid grid-cols-1 gap-2">
                   {BREEDS.map((breed) => {
@@ -532,9 +557,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <span className="text-2xl">{breed.icon}</span>
                           <div>
                             <div className="text-sm font-black text-[#386641] leading-tight">
-                              {breed.name}
+                              {t(breed.name)}
                             </div>
-                            <div className="text-xs text-[#386641]/70">{breed.desc}</div>
+                            <div className="text-xs text-[#386641]/70">{t(breed.desc)}</div>
                           </div>
                         </div>
                         {isSelected && <Check className="w-4 h-4 text-[#386641]" />}
@@ -547,7 +572,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Collar Colors */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#386641] mb-2">
-                  Collar Color
+                  {t("Collar Color")}
                 </label>
                 <div className="flex items-center gap-3 flex-wrap bg-white p-3 rounded-2xl border border-[#386641]/15">
                   {COLLAR_COLORS.map((color) => {
@@ -556,7 +581,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         key={color.hex}
                         onClick={() => onUpdateCollar(color.hex)}
-                        title={color.name}
+                        title={t(color.name)}
                         className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer ${
                           isSelected ? "ring-3 ring-[#386641] ring-offset-2" : ""
                         }`}
@@ -577,7 +602,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Time of Day */}
               <div className="bg-white rounded-2xl p-4 border border-[#386641]/15 shadow-xs space-y-2.5">
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#386641]">
-                  Time of Day & Sun Angle
+                  {t("Time of Day & Sun Angle")}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   <button
@@ -592,7 +617,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }`}
                   >
                     <Sun className="w-5 h-5 text-[#D4A373]" />
-                    <span className="text-xs">Bright Day</span>
+                    <span className="text-xs">{t("Bright Day")}</span>
                   </button>
 
                   <button
@@ -607,7 +632,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }`}
                   >
                     <Sunset className="w-5 h-5 text-[#BC4749]" />
-                    <span className="text-xs">Golden Sunset</span>
+                    <span className="text-xs">{t("Golden Sunset")}</span>
                   </button>
 
                   <button
@@ -622,7 +647,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }`}
                   >
                     <Moon className="w-5 h-5 text-[#386641]" />
-                    <span className="text-xs">Starlight Night</span>
+                    <span className="text-xs">{t("Starlight Night")}</span>
                   </button>
                 </div>
               </div>
@@ -630,7 +655,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Camera Tracking */}
               <div className="bg-white rounded-2xl p-4 border border-[#386641]/15 shadow-xs space-y-2.5">
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#386641]">
-                  Camera Perspective
+                  {t("Camera Perspective")}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -642,7 +667,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }`}
                   >
                     <Camera className="w-4 h-4" />
-                    <span className="text-xs">Follow Companion</span>
+                    <span className="text-xs">{t("Follow Companion")}</span>
                   </button>
 
                   <button
@@ -653,7 +678,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         : "bg-white hover:bg-[#F2E8CF] border-[#386641]/20 text-[#386641]"
                     }`}
                   >
-                    <span className="text-xs">Free Park Orbit</span>
+                    <span className="text-xs">{t("Free Park Orbit")}</span>
                   </button>
                 </div>
               </div>
@@ -666,17 +691,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h4 className="text-sm font-black text-[#386641] flex items-center gap-1.5">
-                    🏆 Achievements Hall of Fame
+                    {t("🏆 Achievements Hall of Fame")}
                   </h4>
                   <p className="text-[10px] font-bold text-[#386641]/60">
-                    Badges for skill-tree milestones &amp; feats across your whole adventure
+                    {t("Badges for skill-tree milestones & feats across your whole adventure")}
                   </p>
                 </div>
                 <button
                   onClick={() => { sound.playButtonTap(); onOpenBreedJournal(); }}
                   className="px-3 py-1.5 rounded-xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-[11px] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform shrink-0"
                 >
-                  <BookOpen className="w-3.5 h-3.5" /> Breed Journal
+                  <BookOpen className="w-3.5 h-3.5" /> {t("Breed Journal")}
                 </button>
               </div>
 
@@ -690,7 +715,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : "text-[#386641]/70 hover:bg-white"
                   }`}
                 >
-                  🏅 Badge Case ({badgeCount}/{BADGE_CASE.length})
+                  {t("🏅 Badge Case ({a}/{b})", { a: badgeCount, b: BADGE_CASE.length })}
                 </button>
                 <button
                   onClick={() => { sound.playButtonTap(); setAchievementsSubTab("milestones"); }}
@@ -700,7 +725,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : "text-[#386641]/70 hover:bg-white"
                   }`}
                 >
-                  🏆 Milestone Badges ({unlockedSet.size}/{ACHIEVEMENTS.length})
+                  {t("🏆 Milestone Badges ({a}/{b})", { a: unlockedSet.size, b: ACHIEVEMENTS.length })}
                 </button>
               </div>
 
@@ -733,10 +758,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <span className={`text-2xl ${unlocked ? "" : "grayscale opacity-40"}`}>{a.icon}</span>
                         <div className="min-w-0">
                           <div className={`text-[11px] font-black truncate ${unlocked ? "text-[#386641]" : "text-[#386641]/50"}`}>
-                            {a.name}
+                            {t(a.name)}
                           </div>
                           <div className="text-[9px] font-bold text-[#386641]/60 leading-tight">
-                            {a.description}
+                            {t(a.description)}
                           </div>
                         </div>
                       </div>
@@ -755,7 +780,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       )}
                       {unlocked && (
                         <div className="mt-1.5 text-[9px] font-black text-amber-700 flex items-center gap-1">
-                          <Check className="w-3 h-3" /> UNLOCKED
+                          <Check className="w-3 h-3" /> {t("UNLOCKED")}
                         </div>
                       )}
                     </div>
@@ -775,10 +800,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div className="flex-1">
-                    <h4 className="text-sm font-black text-[#386641]">Google Account Linking</h4>
+                    <h4 className="text-sm font-black text-[#386641]">{t("Google Account Linking")}</h4>
                     <p className="text-[11px] font-bold text-[#386641]/65 leading-snug">
-                      Verify your trainer account, earn +100 XP & +50 Coins, get a Google Verified
-                      shield badge on the Online Scoreboard, and sync your companion's progress.
+                      {t("Verify your trainer account, earn +100 XP & +50 Coins, get a Google Verified shield badge on the Online Scoreboard, and sync your companion's progress.")}
                     </p>
                   </div>
                 </div>
@@ -795,13 +819,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <ShieldCheck className="w-3.5 h-3.5 text-sky-600 fill-sky-200" />
                         </div>
                         <div className="text-[10px] font-bold text-[#386641]/60">
-                          {account.email || "Google-verified trainer"} • linked{" "}
+                          {account.email || t("Google-verified trainer")} • {t("linked")}{" "}
                           {new Date(account.linkedAt).toLocaleDateString()}
                         </div>
                       </div>
                     </div>
                     <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 rounded-full px-2.5 py-1">
-                      ✅ Synced
+                      {t("✅ Synced")}
                     </span>
                   </div>
                 ) : (
@@ -809,7 +833,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => { sound.playButtonTap(); onLinkAccount(); }}
                     className="w-full py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"
                   >
-                    <Link2 className="w-4 h-4" /> Link Account (Google Sign-In)
+                    <Link2 className="w-4 h-4" /> {t("Link Account (Google Sign-In)")}
                   </button>
                 )}
               </div>
@@ -817,32 +841,116 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="bg-white rounded-2xl p-4 border border-[#386641]/15 shadow-xs space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-sm font-black text-[#386641]">Breed Discovery Journal</h4>
+                    <h4 className="text-sm font-black text-[#386641]">{t("Breed Discovery Journal")}</h4>
                     <p className="text-[11px] font-bold text-[#386641]/65">
-                      Trivia, origins & fun facts — new breeds unlock as you level up!
+                      {t("Trivia, origins & fun facts — new breeds unlock as you level up!")}
                     </p>
                   </div>
                   <button
                     onClick={() => { sound.playButtonTap(); onOpenBreedJournal(); }}
                     className="px-3 py-2 rounded-xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-[11px] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform shrink-0"
                   >
-                    <BookOpen className="w-3.5 h-3.5" /> Open Journal
+                    <BookOpen className="w-3.5 h-3.5" /> {t("Open Journal")}
                   </button>
                 </div>
                 <div className="flex items-center justify-between border-t border-[#386641]/10 pt-2.5">
                   <div>
-                    <h4 className="text-sm font-black text-[#386641]">Online Scoreboard</h4>
+                    <h4 className="text-sm font-black text-[#386641]">{t("Online Scoreboard")}</h4>
                     <p className="text-[11px] font-bold text-[#386641]/65">
-                      Global trainer rankings — levels, XP & discovered breeds.
+                      {t("Global trainer rankings — levels, XP & discovered breeds.")}
                     </p>
                   </div>
                   <button
                     onClick={() => { sound.playButtonTap(); onOpenScoreboard(); }}
                     className="px-3 py-2 rounded-xl bg-[#6A994E] hover:bg-[#5b8543] text-white font-black text-[11px] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform shrink-0"
                   >
-                    <Trophy className="w-3.5 h-3.5" /> View Rankings
+                    <Trophy className="w-3.5 h-3.5" /> {t("View Rankings")}
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 6: LANGUAGE */}
+          {activeTab === "language" && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-2xl p-4 border border-[#386641]/15 shadow-xs space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700">
+                    <Globe className="w-5 h-5" />
+                  </div>
+                  <div className="flex-1">
+                    <h4 className="text-sm font-black text-[#386641]">
+                      {t("Game Language")}
+                    </h4>
+                    <p className="text-[11px] font-bold text-[#386641]/65 leading-snug">
+                      {t("Every menu, button and message switches instantly. Happy's name and game titles stay the same.")}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 bg-[#F2E8CF]/60 border border-[#386641]/10 rounded-2xl px-3 py-2.5">
+                  <span className="text-2xl leading-none">{getLanguage(language).flag}</span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-[#386641] truncate">
+                      {getLanguage(language).native}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#386641]/60">
+                      {getLanguage(language).english}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {(["en-US", "de-DE", "es-ES", "fr-FR"] as LanguageId[]).map((id) => {
+                    const def = getLanguage(id);
+                    const active = language === id;
+                    return (
+                      <button
+                        key={id}
+                        onClick={() => onSelectLanguage(id)}
+                        className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#A7C957]/25 border-[#6A994E] shadow-sm"
+                            : "bg-white/70 border-[#386641]/12 hover:border-[#A7C957] hover:bg-white"
+                        }`}
+                      >
+                        <span className="text-lg leading-none">{def.flag}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[12px] font-black leading-tight truncate">
+                            {def.native}
+                          </span>
+                          <span className="block text-[10px] text-[#386641]/55 font-medium leading-tight truncate">
+                            {def.english}
+                          </span>
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 text-[#386641] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="block text-[11px] font-black uppercase tracking-wider text-[#386641]/70">
+                  {t("All languages")}
+                </label>
+                <select
+                  value={language}
+                  onChange={(e) => onSelectLanguage(e.target.value as LanguageId)}
+                  className="w-full bg-white border border-[#386641]/25 rounded-xl px-3 py-2.5 text-sm text-[#386641] font-bold focus:outline-none focus:border-[#386641] focus:ring-1 focus:ring-[#386641] cursor-pointer"
+                >
+                  {REGION_ORDER.map((region) => (
+                    <optgroup key={region} label={t(REGION_LABEL[region])}>
+                      {SUPPORTED_LANGUAGES.filter((l) => l.region === region).map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.flag} {l.native} — {l.english}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <p className="text-[10px] font-bold text-[#386641]/55 text-center">
+                  🌍 {t("More languages coming soon")}
+                </p>
               </div>
             </div>
           )}
@@ -854,7 +962,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={onClose}
             className="px-5 py-2.5 rounded-xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-bold text-xs shadow-md transition-colors cursor-pointer"
           >
-            Done
+            {t("Done")}
           </button>
         </div>
       </div>

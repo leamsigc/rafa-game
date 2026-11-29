@@ -72,6 +72,38 @@ export const CLOTHING_CATALOG: ClothingItem[] = [
     category: "head",
     description: "A pointed purple witch hat. Granted free every Halloween season — or buy it early!",
   },
+  {
+    id: "sweater",
+    name: "Forest Knit Sweater",
+    icon: "🧶",
+    price: 90,
+    category: "body",
+    description: "A cosy green knitted jumper with lime stripes. Wraps right over the body — hats still fit!",
+  },
+  {
+    id: "santasuit",
+    name: "Santa Pup Suit",
+    icon: "🎅",
+    price: 150,
+    category: "body",
+    description: "A proper red Santa coat with white trim and a shiny belt. Christmas walks, sorted.",
+  },
+  {
+    id: "superhero",
+    name: "Superhero Cape",
+    icon: "🦸",
+    price: 180,
+    category: "body",
+    description: "A blue hero suit with a crimson cape and golden clasp. For saving the neighbourhood.",
+  },
+  {
+    id: "shield",
+    name: "Hero Shield",
+    icon: "🛡️",
+    price: 0,
+    category: "neck",
+    description: "A napkin-tough little shield buckled to Happy's side. Earned by finishing the first Happy & Dungeons island.",
+  },
 ];
 
 export function getClothingItem(id: string): ClothingItem | undefined {

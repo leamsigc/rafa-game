@@ -1,5 +1,7 @@
 export type CartoonPhase = null | "closing" | "opening";
 
+import { useT } from "../i18n/I18nContext";
+
 interface CartoonTransitionProps {
   phase: CartoonPhase;
   /** Cute label like "Loading the bedroom...". */
@@ -12,6 +14,7 @@ interface CartoonTransitionProps {
  * black screen disappears cartoon-style. Used for stairs, car rides, etc.
  */
 export function CartoonTransition({ phase, label = "Loading... 🐾" }: CartoonTransitionProps) {
+  const t = useT();
   if (!phase) return null;
 
   return (
@@ -33,7 +36,7 @@ export function CartoonTransition({ phase, label = "Loading... 🐾" }: CartoonT
       {/* Bouncy loading label */}
       <div className="text-[#F2E8CF] font-black text-sm sm:text-base tracking-wide px-6 text-center">
         <span className="inline-block animate-pup-bounce" style={{ animationDelay: "0.1s" }}>
-          {label}
+          {t(label)}
         </span>
       </div>
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Moon, Sparkles, Sun, Heart, Zap } from "lucide-react";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface SleepOverlayProps {
   isActive?: boolean;
@@ -15,6 +16,7 @@ export const SleepOverlay: React.FC<SleepOverlayProps> = ({
   onWakeUp,
   onComplete,
 }) => {
+  const t = useT();
   const [phase, setPhase] = useState<"fading_in" | "good_night" | "morning" | "done">("fading_in");
   const onWakeUpRef = useRef(onWakeUp);
   onWakeUpRef.current = onWakeUp;
@@ -90,15 +92,15 @@ export const SleepOverlay: React.FC<SleepOverlayProps> = ({
 
           {/* Good Night Typography */}
           <h1 className="text-4xl sm:text-5xl font-black text-white tracking-widest uppercase mb-3 drop-shadow-lg">
-            Good Night
+            {t("Good Night")}
           </h1>
 
           <p className="text-amber-200/90 text-sm font-medium tracking-wide mb-6">
-            {dogName} is sleeping peacefully in the cozy bed...
+            {t("{name} is sleeping peacefully in the cozy bed...", { name: dogName })}
           </p>
 
           <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-white/80 text-xs font-semibold mb-8">
-            <span>Restoring energy</span>
+            <span>{t("Restoring energy")}</span>
             <span className="flex gap-1 text-sm tracking-widest text-amber-300 animate-pulse">
               Zzz...
             </span>
@@ -109,7 +111,7 @@ export const SleepOverlay: React.FC<SleepOverlayProps> = ({
             onClick={handleFinish}
             className="px-5 py-2 rounded-xl bg-white/15 hover:bg-white/25 active:bg-white/30 text-white text-xs font-bold border border-white/20 transition-all cursor-pointer shadow-sm hover:scale-105"
           >
-            Wake Up Now ☀️
+            {t("Wake Up Now ☀️")}
           </button>
         </div>
       )}
@@ -125,22 +127,22 @@ export const SleepOverlay: React.FC<SleepOverlayProps> = ({
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-black text-amber-950 tracking-wider uppercase mb-3">
-            Good Morning!
+            {t("Good Morning!")}
           </h1>
 
           <p className="text-amber-800 text-sm font-medium mb-6">
-            A fresh new day has begun! {dogName} is fully energized and ready to play!
+            {t("A fresh new day has begun! {name} is fully energized and ready to play!", { name: dogName })}
           </p>
 
           <div className="flex items-center gap-3 px-5 py-2.5 bg-white/80 backdrop-blur-md rounded-2xl border border-amber-300/80 shadow-md mb-8">
             <div className="flex items-center gap-1 text-emerald-600 font-black text-sm">
               <Zap className="w-4 h-4 fill-emerald-500 text-emerald-600" />
-              <span>Energy 100%</span>
+              <span>{t("Energy 100%")}</span>
             </div>
             <span className="text-slate-300">|</span>
             <div className="flex items-center gap-1 text-rose-500 font-black text-sm">
               <Heart className="w-4 h-4 fill-rose-500 text-rose-500" />
-              <span>Full Vitality</span>
+              <span>{t("Full Vitality")}</span>
             </div>
           </div>
 
@@ -149,7 +151,7 @@ export const SleepOverlay: React.FC<SleepOverlayProps> = ({
             onClick={handleFinish}
             className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-black text-xs shadow-lg shadow-amber-500/30 transition-all cursor-pointer"
           >
-            Start Fresh Day ✨
+            {t("Start Fresh Day ✨")}
           </button>
         </div>
       )}

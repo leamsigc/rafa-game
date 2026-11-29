@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { X } from "lucide-react";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface HalloweenTrickOrTreatProps {
   dogName: string;
@@ -25,6 +26,7 @@ export const HalloweenTrickOrTreat: React.FC<HalloweenTrickOrTreatProps> = ({
   houseName,
   onDone,
 }) => {
+  const t = useT();
   const mountRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>("greet");
   const phaseRef = useRef<Phase>("greet");
@@ -261,7 +263,7 @@ export const HalloweenTrickOrTreat: React.FC<HalloweenTrickOrTreatProps> = ({
       s.scale.set(2.6, 1.0, 1);
       return s;
     };
-    const bubble = makeBubble(`${dogName}: "Trick or treat!"`);
+    const bubble = makeBubble(t('{name}: "Trick or treat!"', { name: dogName }));
     bubble.position.set(0, 2.4, 2.0);
     scene.add(bubble);
 
@@ -367,7 +369,7 @@ export const HalloweenTrickOrTreat: React.FC<HalloweenTrickOrTreatProps> = ({
       if (renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dogName, houseName]);
+  }, [dogName, houseName, t]);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 backdrop-blur-xs p-2 sm:p-4 animate-in fade-in duration-150">
@@ -376,16 +378,16 @@ export const HalloweenTrickOrTreat: React.FC<HalloweenTrickOrTreatProps> = ({
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-orange-500 rounded-xl text-lg">🎃</div>
             <div>
-              <h3 className="text-sm font-black leading-none">Trick or Treat! — {houseName}</h3>
+              <h3 className="text-sm font-black leading-none">{t("Trick or Treat! — {house}", { house: houseName })}</h3>
               <p className="text-[11px] text-orange-100/70 mt-1">
-                {phase === "pov" ? "Neighbour dog's POV 🎥 — candy incoming!" : `${dogName} knocks at the door…`}
+                {phase === "pov" ? t("Neighbour dog's POV 🎥 — candy incoming!") : t("{name} knocks at the door…", { name: dogName })}
               </p>
             </div>
           </div>
           <button
             onClick={() => doneCb.current()}
             className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label="Skip"
+            aria-label={t("Skip")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -393,8 +395,8 @@ export const HalloweenTrickOrTreat: React.FC<HalloweenTrickOrTreatProps> = ({
         <div ref={mountRef} className="relative w-full h-[52vh] min-h-[320px]" />
         <div className="px-4 py-3 bg-[#1d1236] border-t border-white/10 text-center text-xs font-bold text-orange-100/90">
           {phase === "greet"
-            ? `${dogName}: "Trick or treat!"`
-            : "The neighbour lifts his paw… and lets a whole pawful of candy drop into your bucket! 🍬"}
+            ? t('{name}: "Trick or treat!"', { name: dogName })
+            : t("The neighbour lifts his paw… and lets a whole pawful of candy drop into your bucket! 🍬")}
         </div>
       </div>
     </div>

@@ -5,6 +5,11 @@ import type { TabletopGameId } from "../tabletop/tabletopData";
 import { getCurrentSeason } from "../seasonal/holidays";
 import { sound } from "../../utils/audio";
 import { CLOTHING_CATALOG } from "../clothing/clothingData";
+import {
+  createPlaygroundModel,
+  getPlaygroundItem,
+  type PlaygroundItemId,
+} from "./playgroundModels";
 
 /**
  * Optional real "Star" logo. Drop the artwork into the repo as
@@ -95,8 +100,10 @@ export class ParkScene {
   private convoyGroup: THREE.Group = new THREE.Group();
   private convoyCars: THREE.Group[] = [];
   private carRide: {
-    phase: "none" | "hopIn" | "driveToCity" | "cityDrive" | "driveHome" | "highwayToCity" | "lotPullIn" | "highwayHome" | "homeArrival";
+    phase: "none" | "hopIn" | "driveToCity" | "cityDrive" | "driveHome" | "highwayToCity" | "lotPullIn" | "garageStand" | "highwayHome" | "homeArrival";
     midwayFired: boolean;
+    /** Time spent standing beside the car before the airport cutscene starts. */
+    standTimer?: number;
   } = {
     phase: "none",
     midwayFired: false,
@@ -225,9 +232,12 @@ export class ParkScene {
   public onClothingStoreExited?: () => void;
   public onClothingItemClicked?: (id: string) => void;
 
+  // ---- RACING CARS ticket shop at the back of Boutique Row ----
+  private racingCarsGroup: THREE.Group = new THREE.Group();
+  public onRacingCarsClicked?: () => void;
+
   // ---- TOOL STORE (buy an axe, then chop the woodpile for coins) ----
-  private toolStoreGroup: THREE.Group = new THREE.Group();
-  private toolStoreInteriorGroup: THREE.Group = new THREE.Group();
+  private toolStoreGroup: THREE.Group = new THREE.Group();  private toolStoreInteriorGroup: THREE.Group = new THREE.Group();
   private toolStoreFloorMesh!: THREE.Mesh;
   private toolStoreDoorMesh!: THREE.Mesh;
   private toolStoreDog: Dog3D | null = null;
@@ -240,6 +250,13 @@ export class ParkScene {
   public onToolStoreExited?: () => void;
   public onAxeClicked?: () => void;
   public onChopLog?: () => void;
+
+  // ---- PLAYGROUND SHOP (the new "Shop" across the city street) ----
+  private playgroundShopGroup: THREE.Group = new THREE.Group();
+  private playgroundShopInteriorGroup: THREE.Group = new THREE.Group();
+  private playgroundShopFloorMesh!: THREE.Mesh;
+  private playgroundShopDoorMesh!: THREE.Mesh;
+  private playgroundShopItems: { id: PlaygroundItemId; group: THREE.Group }[] = [];
 
   // ---- CAFE (outdoor patio + full interior, tea/coffee/cake menu) ----
   private cafeGroup: THREE.Group = new THREE.Group();
@@ -297,6 +314,17 @@ export class ParkScene {
   // Seasonal holiday decorations (pumpkins, gifts, flags...)
   private holidayDecorGroup: THREE.Group = new THREE.Group();
   public holiday: string = "none";
+  /** Christmas tree in the park — tap it to open the Advent calendar. */
+  private christmasTreeGroup: THREE.Group | null = null;
+  public onChristmasTreeClicked?: () => void;
+  /** Custom flag over the Town Hall — tap it to ask Happy what to do. */
+  private townHallFlag: THREE.Mesh | null = null;
+  public onTownHallFlagClicked?: () => void;
+  private flagBubble: THREE.Sprite | null = null;
+  private flagBubbleTimer = 0;
+  /** Jumbo TV screen on the Empire State Building — tap for Happy News. */
+  private newsScreenMesh: THREE.Mesh | null = null;
+  public onNewsScreenClicked?: () => void;
 
   // Bedroom cozy lamp + the ARCADE MACHINE (portal to the Galaxy Arcade)
   private bedLampShade!: THREE.Mesh;
@@ -341,6 +369,33 @@ export class ParkScene {
   /** Free-standing notice board ("pin wall") next to the dog house. */
   private noticeBoardGroup: THREE.Group = new THREE.Group();
   public onNoticeBoardClicked?: () => void;
+  // ---- Campfire corner (left of the house) ----
+  // The old playground pad is gone. Shop-bought items now spawn at a free
+  // spot here and can be dragged anywhere in the park with edit mode.
+  private playgroundGroup: THREE.Group = new THREE.Group();
+  private playgroundPlaced = new Map<string, THREE.Group>();
+  private playgroundOwned = new Set<string>();
+  private savedLayout: RoomLayout | null = null;
+
+  // Campfire: cold sticks until Happy plays, then a growing flame.
+  private campfireGroup: THREE.Group = new THREE.Group();
+  private campfireFlames: THREE.Group = new THREE.Group();
+  private campfireLight!: THREE.PointLight;
+  private campfireEmbers: THREE.Points | null = null;
+  private campfireHeat = 0;
+  private campfireTargetHeat = 0;
+  /** Tapping the fire shows the streak / "did you play today?" card. */
+  public onCampfireClicked?: () => void;
+  /** Tap Happy to take the newspaper out of his mouth. */
+  public onDogClicked?: () => void;
+
+  // December hearth table with four lightable Sunday torches.
+  private christmasTableGroup: THREE.Group = new THREE.Group();
+  private christmasTorches: THREE.Mesh[] = [];
+  public onChristmasTorchClicked?: () => void;
+  public onPlaygroundItemClicked?: (id: PlaygroundItemId) => void;
+  public onPlaygroundShopClicked?: () => void;
+  public onPlaygroundShopExited?: () => void;
   private ballMesh!: THREE.Mesh;
   private treatMesh!: THREE.Mesh;
   private obstaclesGroup: THREE.Group = new THREE.Group();
@@ -592,7 +647,13 @@ export class ParkScene {
   private startPointerX: number = 0;
   private startPointerY: number = 0;
   private spherical: THREE.Spherical = new THREE.Spherical(7.5, Math.PI / 3.2, 0);
+  /** Damped copy of the orbit state — absorbs mouse/trackpad micro-jitter. */
+  private camSmoothSpherical: THREE.Spherical = new THREE.Spherical(7.5, Math.PI / 3.2, 0);
+  private camSmoothSeeded: boolean = false;
   private cameraTarget: THREE.Vector3 = new THREE.Vector3(0, 1.0, 0);
+  /** Smoothed follow point — prevents the camera inheriting every physics jitter. */
+  private camFollowPos: THREE.Vector3 = new THREE.Vector3(0, 1.0, 0);
+  private camSeeded: boolean = false;
   public followDog: boolean = true;
   private timeOfDay: TimeOfDay = "day";
 
@@ -696,6 +757,12 @@ export class ParkScene {
     this.registerEditable("shelf", this.kitchenShelfGroup);
     this.registerEditable("bowls", this.bowlsGroup);
     this.registerEditable("hurdle", this.obstaclesGroup);
+    // The notice board and the garden game table are part of the cozy world
+    // too — tappable/draggable in edit mode. The MULTIPLAYER machine is
+    // intentionally NOT editable (its shared booth must stay on the path).
+    this.registerEditable("noticeboard", this.noticeBoardGroup);
+    this.registerEditable("tabletop", this.tabletopTableGroup);
+    this.savedLayout = initialLayout || null;
     if (initialLayout) {
       this.applyLayout(initialLayout);
     }
@@ -717,6 +784,7 @@ export class ParkScene {
     this.scene.add(this.libraryInteriorGroup);
     this.scene.add(this.clothingStoreInteriorGroup);
     this.scene.add(this.toolStoreInteriorGroup);
+    this.scene.add(this.playgroundShopInteriorGroup);
     this.scene.add(this.cafeInteriorGroup);
     this.scene.add(this.galaxyGroup);
     this.houseGroup.visible = false; // Initially outdoors
@@ -731,6 +799,7 @@ export class ParkScene {
     this.libraryInteriorGroup.visible = false;
     this.clothingStoreInteriorGroup.visible = false;
     this.toolStoreInteriorGroup.visible = false;
+    this.playgroundShopInteriorGroup.visible = false;
     this.cafeInteriorGroup.visible = false;
     this.galaxyGroup.visible = false;
 
@@ -893,6 +962,9 @@ export class ParkScene {
 
     // Round tabletop table with the chess / tic-tac-toe / four-wins packages
     this.buildTabletopGames();
+
+    // Cleared playground corner LEFT of the house (swing & slide go here)
+    this.buildCampfire();
 
     // Agility Obstacles (Hurdles & Weave poles)
     this.buildAgilityCourse();
@@ -1254,6 +1326,15 @@ export class ParkScene {
       g.add(banner);
     }
 
+    // Roomy invisible hitbox: makes the board easy to tap — and easy to grab
+    // in edit mode — even when the thin posts are hard to aim at.
+    const boardHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 3.2, 1.2),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    boardHitbox.position.set(0, 1.5, 0.1);
+    g.add(boardHitbox);
+
     // Tag the whole thing as the notice board
     g.userData = { type: "noticeboard" };
     g.traverse((o) => {
@@ -1349,6 +1430,395 @@ export class ParkScene {
     g.userData = { type: "tabletopgames" };
     g.traverse((c) => (c.userData = { type: "tabletopgames" }));
     this.parkGroup.add(g);
+
+    // A roomy invisible hitbox makes the little table easy to grab in edit
+    // mode (and to tap on a phone) without covering the board pieces.
+    const tableHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 2.2, 2.4),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    tableHitbox.position.y = 1.0;
+    g.add(tableHitbox);
+  }
+
+  /** The campfire corner LEFT of the house (formerly the playground). */
+  private buildCampfire() {
+    const g = this.playgroundGroup;
+    g.clear();
+    g.position.set(0, 0, 0);
+    const cx = -17.4;
+    const cz = 6.2;
+    this.campfireGroup.position.set(cx, 0, cz);
+
+    // Keep a clearing in the forest border so the fire has room.
+    const doomed: THREE.Object3D[] = [];
+    this.forestBorderGroup.children.forEach((child) => {
+      if (Math.hypot(child.position.x - cx, child.position.z - cz) < 4.2) doomed.push(child);
+    });
+    doomed.forEach((child) => this.forestBorderGroup.remove(child));
+
+    // A soft ash-and-gravel patch under the fire.
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.1, 3.3, 0.08, 36),
+      new THREE.MeshStandardMaterial({ color: 0x8d857a, roughness: 1 })
+    );
+    pad.position.set(cx, 0.04, cz);
+    pad.receiveShadow = true;
+    g.add(pad);
+
+    // Ring of stones.
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 1 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34 + (i % 3) * 0.05, 0), stoneMat);
+      stone.position.set(cx + Math.cos(a) * 1.55, 0.24, cz + Math.sin(a) * 1.55);
+      stone.rotation.y = a;
+      stone.castShadow = true;
+      g.add(stone);
+    }
+
+    // Cold sticks / logs laid against the fire before it is lit.
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 1 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.7, 7), logMat);
+      log.position.set(cx + Math.cos(a) * 0.2, 0.33, cz + Math.sin(a) * 0.2);
+      log.rotation.set(Math.PI / 2 - 0.25, a, 0);
+      log.castShadow = true;
+      this.campfireGroup.add(log);
+    }
+
+    // Flames — hidden until Happy plays.
+    this.campfireFlames = new THREE.Group();
+    const flameColors = [0xff7a18, 0xffb703, 0xffe066];
+    for (let i = 0; i < 3; i++) {
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42 - i * 0.09, 1.5 - i * 0.25, 7),
+        new THREE.MeshBasicMaterial({ color: flameColors[i], transparent: true, opacity: 0.9 - i * 0.12 })
+      );
+      flame.position.set((i - 1) * 0.28, 0.85 - i * 0.06, (i % 2) * 0.18);
+      this.campfireFlames.add(flame);
+    }
+    this.campfireFlames.visible = false;
+    this.campfireGroup.add(this.campfireFlames);
+
+    // A tiny ember shower.
+    const emberGeo = new THREE.BufferGeometry();
+    const emberPos = new Float32Array(36 * 3);
+    for (let i = 0; i < 36; i++) {
+      emberPos[i * 3] = (Math.random() - 0.5) * 1.4;
+      emberPos[i * 3 + 1] = Math.random() * 2.5;
+      emberPos[i * 3 + 2] = (Math.random() - 0.5) * 1.4;
+    }
+    emberGeo.setAttribute("position", new THREE.BufferAttribute(emberPos, 3));
+    this.campfireEmbers = new THREE.Points(
+      emberGeo,
+      new THREE.PointsMaterial({ color: 0xffc247, size: 0.12, transparent: true, opacity: 0 })
+    );
+    this.campfireGroup.add(this.campfireEmbers);
+
+    this.campfireLight = new THREE.PointLight(0xff8b2c, 0, 18, 2);
+    this.campfireLight.position.set(0, 1.1, 0);
+    this.campfireGroup.add(this.campfireLight);
+
+    // Signpost behind the fire (from the house's point of view) so the
+    // cinematic zoom never puts the sign across the camera.
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.1, 2.4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
+    );
+    post.position.set(cx - 4.6, 1.2, cz);
+    g.add(post);
+    const sign = this.civicSign("🔥 CAMPFIRE — PLAY TO LIGHT", "#7c2d12", "#ffffff", 2.7);
+    sign.position.set(cx - 4.6, 2.35, cz);
+    sign.rotation.y = -Math.PI / 2;
+    g.add(sign);
+
+    g.add(this.campfireGroup);
+    this.parkGroup.add(g);
+  }
+
+  /** Light (or stoke) the campfire, optionally zooming the camera onto it. */
+  public lightCampfire(heat: number, focus = false) {
+    this.campfireTargetHeat = THREE.MathUtils.clamp(heat, 0, 1);
+    this.campfireFlames.visible = true;
+    if (focus) {
+      // A cinematic look at the fire — close enough to see the first flame,
+      // far enough to keep the stones and Happy in frame.
+      const target = new THREE.Vector3(this.campfireGroup.position.x, 1.1, this.campfireGroup.position.z);
+      const dir = new THREE.Vector3().subVectors(this.camera.position, target);
+      if (dir.lengthSq() < 0.01) dir.set(0.5, 0.8, 1.5);
+      const toPos = target.clone().add(dir.setLength(6.5));
+      toPos.y = Math.max(target.y + 2.4, 3.1);
+      this.camTween = {
+        active: true,
+        t: 0,
+        dur: 1.4,
+        fromPos: this.camera.position.clone(),
+        toPos,
+        lookAt: target.clone(),
+        onDone: undefined,
+      };
+    }
+  }
+
+  /** Called from React with the persisted heat when the park is created. */
+  public setCampfireHeat(heat: number) {
+    this.campfireTargetHeat = THREE.MathUtils.clamp(heat, 0, 1);
+    this.campfireHeat = this.campfireTargetHeat;
+    this.campfireFlames.visible = this.campfireHeat > 0.01;
+  }
+
+  /** Restore / update how many of the four December torches are burning. */
+  public setChristmasTorches(litCount: number) {
+    this.christmasTorches.forEach((flame, i) => {
+      flame.visible = i < litCount;
+      const m = flame.material as THREE.MeshStandardMaterial;
+      m.emissiveIntensity = i < litCount ? 1.6 : 0;
+    });
+  }
+
+  private updateCampfire(delta: number, elapsed: number) {
+    this.campfireHeat += (this.campfireTargetHeat - this.campfireHeat) * Math.min(1, delta * 1.2);
+    if (this.campfireHeat <= 0.005) return;
+    const flicker = 0.86 + Math.sin(elapsed * 11) * 0.08 + Math.sin(elapsed * 19.7) * 0.06;
+    this.campfireFlames.scale.set(0.7 + this.campfireHeat * 0.4, (0.4 + this.campfireHeat * 0.85) * flicker, 0.7 + this.campfireHeat * 0.4);
+    this.campfireLight.intensity = (0.8 + this.campfireHeat * 3.2) * flicker;
+    if (this.campfireEmbers) {
+      (this.campfireEmbers.material as THREE.PointsMaterial).opacity = Math.min(0.9, this.campfireHeat);
+      const pos = this.campfireEmbers.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        let y = pos.getY(i) + delta * (0.45 + this.campfireHeat * 0.8);
+        if (y > 2.6) y = 0.15;
+        pos.setY(i, y);
+      }
+      pos.needsUpdate = true;
+    }
+  }
+
+  /** Add / refresh the set of owned playground items (called by React). */
+  public setOwnedPlayground(ids: string[]) {
+    const valid = (ids || []).filter((id) => id === "swing" || id === "slide") as PlaygroundItemId[];
+    this.playgroundOwned = new Set(valid);
+    // Restore items that were placed in the park before the page reloaded.
+    this.playgroundOwned.forEach((id) => {
+      const key = `playground_${id}`;
+      if (this.savedLayout && this.savedLayout[key] && !this.playgroundPlaced.has(id)) {
+        this.spawnPlaygroundItem(id as PlaygroundItemId, false);
+      }
+    });
+  }
+
+  /** True when a bought item is currently out in the park (edit mode inventory). */
+  public isPlaygroundItemPlaced(id: string): boolean {
+    return this.playgroundPlaced.has(id);
+  }
+
+  /**
+   * "Take it out of the box": spawn a bought item near the campfire and
+   * register it as editable so the arrows / drag can place it anywhere.
+   */
+  public spawnPlaygroundItem(id: PlaygroundItemId, select = true): boolean {
+    if (!this.playgroundOwned.has(id)) return false;
+    let item = this.playgroundPlaced.get(id);
+    if (!item) {
+      item = createPlaygroundModel(id);
+      item.position.set(id === "swing" ? -20.2 : -14.6, 0, 9.4);
+      item.rotation.y = id === "swing" ? Math.PI / 2 : -Math.PI / 2;
+      item.userData = { type: "playground_item", itemId: id };
+      item.traverse((c) => Object.assign(c.userData, { type: "playground_item", itemId: id }));
+      this.playgroundGroup.add(item);
+      this.playgroundPlaced.set(id, item);
+      this.registerEditable(`playground_${id}`, item);
+      // A previously saved placement wins over the default spot.
+      const saved = this.savedLayout?.[`playground_${id}`];
+      if (saved) {
+        if (Array.isArray(saved.p)) item.position.set(saved.p[0], saved.p[1], saved.p[2]);
+        if (Array.isArray(saved.r)) item.rotation.set(saved.r[0], saved.r[1], saved.r[2]);
+      }
+      if (select) sound.playRewardFanfare();
+      if (select && this.onEditChanged) this.onEditChanged(`playground_${id}`);
+    }
+    if (select) this.selectEditable(`playground_${id}`);
+    return true;
+  }
+
+  /** Swing seats sway in the breeze while the playground is on screen. */
+  private updatePlayground(delta: number, elapsed: number) {
+    this.playgroundPlaced.forEach((item) => {
+      item.traverse((o) => {
+        if (o.userData && o.userData.swingPivot) {
+          o.rotation.z = Math.sin(elapsed * 1.15 + o.position.x * 2) * 0.13;
+        }
+      });
+    });
+  }
+
+  // ---------- The new city "Shop" (playground gear) ----------
+  /**
+   * A friendly little shop ACROSS the street from the supermarket & cake
+   * store. Its display window shows a 3D swing and slide; tap them to buy.
+   */
+  private buildPlaygroundShopExterior() {
+    const g = this.playgroundShopGroup;
+    g.clear();
+    const w = 7;   // frontage (along z)
+    const h = 4.2; // wall height
+    const d = 6;   // depth (along x)
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xdff3e3, roughness: 0.9 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.65 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.8 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), wallMat);
+    body.position.y = h / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(d + 0.3, 0.5, w + 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.9 })
+    );
+    base.position.y = 0.25;
+    g.add(base);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(d + 0.7, 0.35, w + 0.7), roofMat);
+    roof.position.y = h + 0.18;
+    roof.castShadow = true;
+    g.add(roof);
+
+    // Glass door + windows on the EAST face (looking at the street)
+    const glass = new THREE.MeshStandardMaterial({
+      color: 0xbfe6f5, roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.6, side: THREE.DoubleSide,
+    });
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.5), glass);
+    door.position.set(d / 2 + 0.03, 1.3, 0);
+    door.rotation.y = Math.PI / 2;
+    g.add(door);
+    [-2.2, 2.2].forEach((z) => {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.7), glass);
+      win.position.set(d / 2 + 0.03, 1.8, z);
+      win.rotation.y = Math.PI / 2;
+      g.add(win);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.9, 1.7), trimMat);
+      frame.position.set(d / 2 + 0.01, 1.8, z);
+      g.add(frame);
+    });
+    [-0.9, 0.9].forEach((z) => {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.6, 0.12), trimMat);
+      jamb.position.set(d / 2 + 0.04, 1.3, z);
+      g.add(jamb);
+    });
+
+    // Awning
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, w - 1.0), trimMat);
+    awning.position.set(d / 2 + 0.55, 2.9, 0);
+    awning.castShadow = true;
+    g.add(awning);
+
+    // Big "SHOP" sign facing the street
+    const sign = this.civicSign("SHOP", "#166534", "#ffffff", 4.2);
+    sign.position.set(d / 2 + 0.06, h - 0.5, 0);
+    sign.rotation.y = Math.PI / 2;
+    g.add(sign);
+
+    // Model silhouettes in the display windows (also 3D!)
+    const swingMini = createPlaygroundModel("swing");
+    swingMini.scale.setScalar(0.36);
+    swingMini.position.set(d / 2 - 0.1, 0.35, -2.2);
+    swingMini.rotation.y = Math.PI / 2;
+    g.add(swingMini);
+    const slideMini = createPlaygroundModel("slide");
+    slideMini.scale.setScalar(0.36);
+    slideMini.position.set(d / 2 - 0.1, 0.35, 2.2);
+    slideMini.rotation.y = Math.PI / 2;
+    g.add(slideMini);
+
+    g.position.set(-6.6, 0, -29);
+    g.userData = { type: "playgroundshop" };
+    g.traverse((c) => (c.userData = { type: "playgroundshop" }));
+    this.cityGroup.add(g);
+  }
+
+  private buildPlaygroundShopInterior() {
+    const room = this.playgroundShopInteriorGroup;
+    room.clear();
+    this.playgroundShopItems = [];
+    const shell = this.buildCityInteriorShell(
+      room,
+      0xdff3e3,
+      0x14532d,
+      0xc8b18a,
+      "SHOP",
+      "#166534"
+    );
+    this.playgroundShopFloorMesh = shell.floor;
+    this.playgroundShopDoorMesh = shell.door;
+
+    // Two lit display pedestals with the real 3D models on them.
+    const spots: { id: PlaygroundItemId; x: number; z: number; rot: number }[] = [
+      { id: "swing", x: -3.0, z: -3.2, rot: 0.55 },
+      { id: "slide", x: 3.0, z: -1.2, rot: -0.55 },
+    ];
+    spots.forEach((spot, i) => {
+      const def = getPlaygroundItem(spot.id);
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.8, 1.95, 0.34, 32),
+        new THREE.MeshStandardMaterial({ color: i === 0 ? 0xbfdbfe : 0xfde68a, roughness: 0.75 })
+      );
+      pedestal.position.set(spot.x, 0.17, spot.z);
+      pedestal.receiveShadow = true;
+      room.add(pedestal);
+
+      const modelWrap = new THREE.Group();
+      modelWrap.position.set(spot.x, 0.36, spot.z);
+      modelWrap.rotation.y = spot.rot;
+      const model = createPlaygroundModel(spot.id);
+      model.scale.setScalar(0.52);
+      model.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) {
+          c.castShadow = true;
+        }
+      });
+      modelWrap.add(model);
+      modelWrap.userData = { type: "playground_item", itemId: spot.id };
+      modelWrap.traverse((c) => Object.assign(c.userData, { type: "playground_item", itemId: spot.id }));
+      room.add(modelWrap);
+      this.playgroundShopItems.push({ id: spot.id, group: modelWrap });
+
+      const label = this.makeStoreLabel(def?.name ?? spot.id, `${def?.price ?? 0} coins`);
+      label.position.set(spot.x, 2.35, spot.z);
+      label.scale.set(2.6, 1.05, 1);
+      room.add(label);
+    });
+
+    // A hanging "take it home" sign above the counter area.
+    const hint = this.civicSign("Tap a model to buy", "#b45309", "#ffffff", 4.4);
+    hint.position.set(0, 2.15, -6.82);
+    room.add(hint);
+  }
+
+  public enterPlaygroundShop() {
+    this.viewMode = "playgroundshop";
+    this.houseRoom = "living";
+    this.hideForInterior();
+    this.playgroundShopInteriorGroup.visible = true;
+    this.dog.group.position.set(0, 0, 0.8);
+    this.dog.group.rotation.y = Math.PI;
+    this.dog.setAction("idle");
+    // Happy stands in the middle of the shop; the two 3D displays flank him.
+    this.dog.group.position.set(0, 0, -0.5);
+    this.dog.group.rotation.y = Math.PI;
+    this.dog.setAction("idle");
+    // Frame BOTH 3D display models nicely on entry.
+    this.spherical.set(9.2, 1.3, 0);
+    this.cameraTarget.set(0, 1.5, -1.9);
+    this.updateCameraPosition();
+  }
+
+  public exitPlaygroundShop() {
+    if (this.viewMode !== "playgroundshop") return;
+    this.exitToCity(-2.9, -29);
+    if (this.onPlaygroundShopExited) this.onPlaygroundShopExited();
   }
 
   /** Bedroom wardrobe: the closet that opens into the hat wardrobe view. */
@@ -2082,29 +2552,30 @@ export class ParkScene {
     const fenceGroup = new THREE.Group();
     const postMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
 
-    // White perimeter picket fences
-    for (let i = -14; i <= 14; i += 1.8) {
+    // White perimeter picket fences — pushed right out to the new meadow edge
+    // so the enlarged lawn stays open and walkable.
+    for (let i = -30; i <= 30; i += 1.8) {
       // North fence
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, 0.12), postMat);
-      post.position.set(i, 0.65, -12);
+      post.position.set(i, 0.65, -25);
       post.castShadow = true;
       fenceGroup.add(post);
 
       const picket = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, 0.04), postMat);
-      picket.position.set(i + 0.9, 0.55, -12);
+      picket.position.set(i + 0.9, 0.55, -25);
       picket.castShadow = true;
       fenceGroup.add(picket);
     }
 
     // Fence rails
     const railMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.8 });
-    const topRail = new THREE.Mesh(new THREE.BoxGeometry(29, 0.08, 0.08), railMat);
-    topRail.position.set(0, 0.9, -12);
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(62, 0.08, 0.08), railMat);
+    topRail.position.set(0, 0.9, -25);
     topRail.castShadow = true;
     fenceGroup.add(topRail);
 
-    const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(29, 0.08, 0.08), railMat);
-    bottomRail.position.set(0, 0.35, -12);
+    const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(62, 0.08, 0.08), railMat);
+    bottomRail.position.set(0, 0.35, -25);
     bottomRail.castShadow = true;
     fenceGroup.add(bottomRail);
 
@@ -2159,6 +2630,23 @@ export class ParkScene {
       [7.5, 0, 9.5],
       [-6.5, 0, -10.5],
       [0.5, 0, 10.5],
+      // ---- New meadow: outer trees give the huge lawn depth and shade ----
+      [-24, 0, -16],
+      [24, 0, -16],
+      [-27, 0, 8],
+      [26, 0, 12],
+      [-21, 0, 20],
+      [20, 0, 22],
+      [-28, 0, -4],
+      [28, 0, -2],
+      [-17, 0, 23],
+      [16, 0, -19],
+      [-26, 0, 18],
+      [29, 0, 6],
+      [-8, 0, 24],
+      [8, 0, -21],
+      [-30, 0, -12],
+      [30, 0, -12],
     ];
 
     this.treeGroups = [];
@@ -2183,16 +2671,16 @@ export class ParkScene {
     // ---- Distant forest border: little trees ringing the back + sides ----
     // They sit behind the fence and melt the blue sky into green forest.
     this.forestBorderGroup = new THREE.Group();
-    const ringCount = 26;
+    const ringCount = 40;
     for (let i = 0; i < ringCount; i++) {
       const a = (i / ringCount) * Math.PI * 2;
       // Keep the front (south, +z toward camera start) lower so the park stays open,
       // pack the back (north, -z) dense like a real forest wall.
       const isBack = Math.sin(a) < -0.15;
-      const radius = isBack ? 17 + ((i * 53) % 5) : 20 + ((i * 29) % 6);
+      const radius = isBack ? 34 + ((i * 53) % 5) : 36 + ((i * 29) % 4);
       const x = Math.cos(a) * radius;
       const z = Math.sin(a) * radius;
-      if (z > 13 && Math.abs(x) < 9) continue; // leave the entrance path open
+      if (z > 26 && Math.abs(x) < 10) continue; // leave the entrance path open
       const little = this.makeOneTree(0.75 + ((i * 41) % 40) / 100, i % 2 === 0);
       little.position.set(x, 0, z);
       // Slight color variance for a natural forest wall
@@ -2200,7 +2688,7 @@ export class ParkScene {
       this.forestBorderGroup.add(little);
     }
     // A couple of extra back-row giants for depth
-    [[-14, -16], [0, -18], [14, -16]].forEach(([x, z], k) => {
+    [[-18, -31], [0, -33], [18, -31]].forEach(([x, z], k) => {
       const giant = this.makeOneTree(1.5 + k * 0.12, true);
       giant.position.set(x, 0, z);
       this.forestBorderGroup.add(giant);
@@ -4748,14 +5236,17 @@ export class ParkScene {
       { id: "backyardDigger", title: "Backyard Digger", body: 0x92400e, glow: 0xfbbf24 },
       { id: "treatCatch", title: "Treat Catch Frenzy", body: 0x166534, glow: 0x4ade80 },
       { id: "agility", title: "Agility Park Dash", body: 0xb45309, glow: 0xfde047 },
+      { id: "trickRecall", title: "Trick Recall", body: 0x6d28d9, glow: 0x22d3ee },
+      { id: "tugOfWar", title: "Tug of War", body: 0xc2410c, glow: 0xfb923c },
+      { id: "gardenMatch", title: "Garden Match", body: 0x166534, glow: 0x86efac },
     ];
     this.arcadeMachines = [];
     this.arcadeMachinePos = {};
     games.forEach((game, i) => {
       const machine = this.makeArcadeMachine(game.title, game.body, game.glow, game.id);
       // Arrange in an arc facing the center of the platform
-      const angle = (-0.5 + (i / (games.length - 1)) * 1.0) * Math.PI * 0.9;
-      const radius = 7.4;
+      const angle = (-0.5 + (i / (games.length - 1)) * 1.0) * Math.PI * 1.05;
+      const radius = 8;
       const mx = Math.sin(angle) * radius;
       const mz = -Math.cos(angle) * radius * 0.75 - 2.2;
       machine.position.set(mx, 0.4, mz);
@@ -4998,6 +5489,12 @@ export class ParkScene {
     this.camera.position.lerpVectors(this.camTween.fromPos, this.camTween.toPos, e);
     this.camera.lookAt(this.camTween.lookAt);
     if (k >= 1) {
+      // Seed the follow state from the tween's final look-at so releasing it
+      // doesn't snap the camera back to the dog in a single frame.
+      this.camFollowPos.copy(this.camTween.lookAt);
+      this.camSeeded = true;
+      this.camSmoothSpherical.copy(this.spherical);
+      this.camSmoothSeeded = true;
       this.camTween.active = false;
       const cb = this.camTween.onDone;
       this.camTween.onDone = undefined;
@@ -5187,6 +5684,7 @@ export class ParkScene {
       }
       this.carDestination = dest;
       this.dog.group.visible = false; // hops in!
+      this.carGroup.rotation.x = 0;
       this.carPathIdx = 0;
       this.carPath = [
         ...this.cityLotExitPath(this.carParkedLot),
@@ -5235,18 +5733,20 @@ export class ParkScene {
       ];
     }
     if (lot === "airport") {
-      // Back out of the covered bay, head north then east along the BOTTOM of
-      // the park, OUT through the terminal entrance and the music-school
-      // underpass, back to the street hub. Never along the mayor's house.
+      // Reverse out of the basement bay, climb the ramp, then east along the
+      // BOTTOM of the park through the underpass back to the street hub.
       return [
-        new THREE.Vector3(-44, 0, -20),
-        new THREE.Vector3(-41.5, 0, -10),
-        new THREE.Vector3(-40.5, 0, 0),
+        new THREE.Vector3(-44, -5.2, -20),
+        new THREE.Vector3(-42, -5.2, -15),
+        new THREE.Vector3(-40.5, -4.4, -11),
+        new THREE.Vector3(-40.5, -2.6, -6),
+        new THREE.Vector3(-40.5, -0.8, -1),
+        new THREE.Vector3(-40.5, 0, 3),
         new THREE.Vector3(-38.5, 0, 8),
         new THREE.Vector3(-34, 0, 10.6),
         new THREE.Vector3(-29, 0, 11),
-        new THREE.Vector3(-24, 0, 11),
-        new THREE.Vector3(-16, 0, 11),
+        new THREE.Vector3(-24, -0.35, 11),
+        new THREE.Vector3(-16, -0.35, 11),
         new THREE.Vector3(-8, 0, 11),
         new THREE.Vector3(0.5, 0, 10.8),
         new THREE.Vector3(3.2, 0, 10.5),
@@ -5282,20 +5782,23 @@ export class ParkScene {
       ];
     }
     if (lot === "airport") {
-      // Head west along the BOTTOM of the park, through the music-school
-      // UNDERPASS, through the terminal entrance and down to the covered bay.
+      // West along the BOTTOM of the park, through the underpass and the
+      // terminal gap, then turn RIGHT and take the ramp down to the basement.
       return [
         new THREE.Vector3(3.2, 0, 10.5),
         new THREE.Vector3(0.5, 0, 10.8),
         new THREE.Vector3(-8, 0, 11),
-        new THREE.Vector3(-16, 0, 11),
-        new THREE.Vector3(-24, 0, 11),
+        new THREE.Vector3(-16, -0.35, 11),
+        new THREE.Vector3(-24, -0.35, 11),
         new THREE.Vector3(-29, 0, 11),
         new THREE.Vector3(-34, 0, 10.6),
         new THREE.Vector3(-38.5, 0, 8),
-        new THREE.Vector3(-40.5, 0, 0),
-        new THREE.Vector3(-41.5, 0, -10),
-        new THREE.Vector3(-44, 0, -20),
+        new THREE.Vector3(-40.5, 0, 3),
+        new THREE.Vector3(-40.5, -0.8, -1),
+        new THREE.Vector3(-40.5, -2.6, -6),
+        new THREE.Vector3(-40.5, -4.4, -11),
+        new THREE.Vector3(-42, -5.2, -15),
+        new THREE.Vector3(-44, -5.2, -20),
       ];
     }
     return [
@@ -5442,6 +5945,16 @@ export class ParkScene {
     const step = Math.min(dist, speed * delta);
     pos.x += (dx / dist) * step;
     pos.z += (dz / dist) * step;
+    // Follow the waypoint's height too — the airport road dips under the
+    // music school and ramps down into the basement car park. The car pitches
+    // nose-down on the way down and nose-up on the climb back out.
+    pos.y = THREE.MathUtils.lerp(pos.y, target.y, Math.min(1, delta * 3));
+    const slope = Math.atan2(target.y - pos.y, Math.max(0.001, dist));
+    this.carGroup.rotation.x = THREE.MathUtils.lerp(
+      this.carGroup.rotation.x,
+      -slope,
+      Math.min(1, delta * 4)
+    );
     const targetAngle = Math.atan2(dx, dz);
     this.carGroup.rotation.y = THREE.MathUtils.lerp(
       this.carGroup.rotation.y,
@@ -5494,22 +6007,9 @@ export class ParkScene {
         new THREE.Vector3(21.2, 0, -33.55),
       ];
     } else if (this.carDestination === "airport") {
-      // Roll north, hang a left off the street onto the airport road, cruise
-      // west past the fountain and the music school, then into the COVERED
-      // airport car park and nose into a bay under the roof.
-      this.carPath = [
-        new THREE.Vector3(3, 0, 11),
-        new THREE.Vector3(0.5, 0, 10.8),
-        new THREE.Vector3(-8, 0, 11),
-        new THREE.Vector3(-16, 0, 11),
-        new THREE.Vector3(-24, 0, 11),
-        new THREE.Vector3(-29, 0, 11),
-        new THREE.Vector3(-34, 0, 10.6),
-        new THREE.Vector3(-38.5, 0, 8),
-        new THREE.Vector3(-40.5, 0, 0),
-        new THREE.Vector3(-41.5, 0, -10),
-        new THREE.Vector3(-44, 0, -20),
-      ];
+      // Same ramp route as the sat-nav re-route: turn right and descend into
+      // the basement garage instead of driving into the old upper bay.
+      this.carPath = this.cityLotEnterPath("airport");
     } else {
       // Roll up the street, swing into the lot driveway, cruise down the lane
       // PAST the blue, yellow and purple cars, then nose into the free spot.
@@ -5553,6 +6053,19 @@ export class ParkScene {
 
   private updateCarRide(delta: number) {
     const ride = this.carRide;
+
+    // Parked at the bottom of the garage ramp: Happy stands beside the car
+    // for a beat so you see him get out before the airport cutscene starts.
+    if (ride.phase === "garageStand") {
+      ride.standTimer = (ride.standTimer ?? 0) + delta;
+      this.dog.setAction("idle");
+      if (ride.standTimer >= 1.8) {
+        this.carRide = { phase: "none", midwayFired: false };
+        if (this.onArrivedInCity) this.onArrivedInCity();
+      }
+      return;
+    }
+
     if (ride.phase === "none" || ride.phase === "hopIn") return;
 
     const speed = ride.phase === "highwayToCity" || ride.phase === "highwayHome" ? 17 : 10;
@@ -5583,8 +6096,10 @@ export class ParkScene {
         // "friend doesn't follow me around the city" bug after a lot re-route).
         this.cinematicCam = false;
         this.carGroup.rotation.y = Math.PI / 2; // nose-in, facing east
+        this.carGroup.rotation.x = 0; // level the car after the ramp
         this.dog.group.visible = true;
-        this.dog.setAction("sit", 3.0);
+        // At the airport he gets out and STANDS. Other lots keep the old sit.
+        this.dog.setAction(this.carDestination === "airport" ? "idle" : "sit", 3.0);
         if (this.carDestination === "cakestore") {
           // Parked in the new lot BEHIND the Cake Store — step out beside
           // the neighbours and frame the pink shop next door.
@@ -5596,14 +6111,13 @@ export class ParkScene {
           this.spherical.set(12.5, 0.95, -0.35);
           this.cameraTarget.set(20.9, 1.2, -30.6);
         } else if (this.carDestination === "airport") {
-          // Parked under the covered airport car park — step out beside the
-          // car and frame the long terminal wall + control towers.
+          // Parked in the NEW basement garage at the bottom of the ramp.
           this.carParkedLot = "airport";
           this.carGroup.rotation.y = Math.PI; // nose-in along the bay
-          this.dog.group.position.set(-41.5, 0, -15.5);
+          this.dog.group.position.set(-41.5, -5.2, -15.5);
           this.dog.group.rotation.y = -Math.PI / 2;
           this.spherical.set(12.0, 1.05, -1.1);
-          this.cameraTarget.set(-36.5, 2.0, -16.5);
+          this.cameraTarget.set(-36.5, -3.2, -16.5);
         } else {
           // Parked in the hedge lot by the supermarket: Happy hops out in
           // the lane beside his car and the blue/yellow/purple neighbours.
@@ -5615,7 +6129,14 @@ export class ParkScene {
         }
         this.updateCameraPosition();
         sound.playRewardFanfare();
-        if (this.onArrivedInCity) this.onArrivedInCity();
+        if (this.carDestination === "airport") {
+          // Hold on the parked car at the bottom of the ramp, then let the
+          // airport cutscene take over once Happy has stood up.
+          this.carRide = { phase: "garageStand", midwayFired: false, standTimer: 0 };
+          sound.playSoftWoof();
+        } else if (this.onArrivedInCity) {
+          this.onArrivedInCity();
+        }
       }
     } else if (ride.phase === "driveHome") {
       if (this.moveCarAlongPath(delta, 10)) {
@@ -5738,10 +6259,12 @@ export class ParkScene {
       park.add(p);
     });
     // ---- Strolling paths: fountain ➜ Music School, and the safe crossing ----
-    // A walkway links the plaza to the Music School door in the south-west.
+    // BUGFIX: the old second segment sat at z = 11 and stopped at the building's
+    // east wall (the underpass tunnel), while the actual doors face NORTH at
+    // world z ≈ 6.48. Route the walkway to the real front entrance instead.
     [
-      [-5, 6.5, 1.6, 11],   // plaza ➜ south, past the flower beds
-      [-9.25, 11, 8.5, 1.6], // then west ➜ Music School steps
+      [-5, 6.5, 1.6, 11],    // plaza ➜ south, past the flower beds
+      [-11.7, 5.6, 13.4, 1.6], // then west ➜ Music School front steps
     ].forEach(([x, z, w, d]) => {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), pathMat);
       p.geometry.rotateX(-Math.PI / 2);
@@ -5749,6 +6272,20 @@ export class ParkScene {
       p.userData = { type: "city_floor" };
       park.add(p);
     });
+    // Little stone steps at the north-facing doors so the path has a destination.
+    {
+      const stepMat = new THREE.MeshStandardMaterial({ color: 0xcfc3a6, roughness: 0.85 });
+      for (let i = 0; i < 3; i++) {
+        const step = new THREE.Mesh(
+          new THREE.BoxGeometry(3.4 + i * 0.25, 0.09, 0.42),
+          stepMat
+        );
+        step.position.set(-18, 0.045 + i * 0.045, 6.15 - i * 0.42);
+        step.receiveShadow = true;
+        step.userData = { type: "city_floor" };
+        park.add(step);
+      }
+    }
     // The little path from the fountain's north side up to the street...
     const crossPath = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.6), pathMat);
     crossPath.geometry.rotateX(-Math.PI / 2);
@@ -6333,6 +6870,10 @@ export class ParkScene {
       city.add(this.gymGroup);
     }
 
+    // ---- The new "Shop" across the street (playground gear) ----
+    this.buildPlaygroundShopExterior();
+    this.buildPlaygroundShopInterior();
+
 
     // ---- Skyline backdrop (north edge) ----
     const skyline = new THREE.Group();
@@ -6357,10 +6898,14 @@ export class ParkScene {
         new THREE.BoxGeometry(3.4, h, 3.4),
         new THREE.MeshStandardMaterial({ map: windowTex, roughness: 0.7 })
       );
-      tower.position.set(-28 + i * 7, h / 2, -45.5 - Math.random() * 2.5);
+      // Pushed far back so the skyline sits behind the shops and the new landmark.
+      tower.position.set(-28 + i * 7, h / 2, -60 - Math.random() * 3);
       skyline.add(tower);
     }
     city.add(skyline);
+
+    // ---- Empire State Building with a jumbo Happy News screen ----
+    this.buildEmpireStateNewsTower(city);
 
     // ---- Forest approach (south edge — the car drives through it) ----
     const forestApproach = new THREE.Group();
@@ -7080,8 +7625,9 @@ export class ParkScene {
     this.buildToolStoreExterior();
     this.buildToolStoreInterior();
 
-    // Cosy residential row across the avenue
+    // Cosy residential row across the avenue + the Racing Cars ticket shop
     this.buildBoutiqueHouses();
+    this.buildRacingCarsExterior();
 
     // The café next to the Tool Store: patio outside + cosy interior
     this.buildCafeExterior();
@@ -7110,6 +7656,71 @@ export class ParkScene {
    * windows glow after sunset, and on Halloween every porch turns into a
    * trick-or-treat stop (tap a door!).
    */
+  /** The "Racing Cars" ticket shop at the back of Boutique Row. */
+  private buildRacingCarsExterior() {
+    const g = this.racingCarsGroup;
+    // Right beside the café (which sits at 45.2, -45.8) on the north row.
+    g.position.set(53, 0, -45.8);
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.85 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(6.6, 4.4, 5.8), wallMat);
+    body.position.y = 2.2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.4, 2.4, 4), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 5.6;
+    roof.castShadow = true;
+    g.add(roof);
+    // checkered racing awning over the door
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 6; c++) {
+        const tile = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.7, 0.7),
+          new THREE.MeshStandardMaterial({ color: (r + c) % 2 ? 0x111827 : 0xffffff })
+        );
+        tile.position.set(-1.75 + c * 0.7, 3.4 - r * 0.7, 2.96);
+        g.add(tile);
+      }
+    }
+    const sign = this.civicSign("🏁 RACING CARS  •  TICKETS", "#facc15", "#1f2937", 4.4);
+    sign.position.set(0, 5.2, 2.98);
+    g.add(sign);
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 2.6, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 })
+    );
+    door.position.set(0, 1.3, 2.98);
+    g.add(door);
+    // a little race kart on display
+    const kart = new THREE.Group();
+    const kBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 0.4, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0xff2d55, roughness: 0.3, metalness: 0.4 })
+    );
+    kBody.position.y = 0.45;
+    kart.add(kBody);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const wheel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.32, 0.25, 14),
+          new THREE.MeshStandardMaterial({ color: 0x111827 })
+        );
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(sx * 0.72, 0.32, sz * 0.7);
+        kart.add(wheel);
+      }
+    }
+    kart.position.set(3.9, 0, 1.6);
+    kart.rotation.y = -0.4;
+    g.add(kart);
+
+    g.userData = { type: "racingcars" };
+    g.traverse((c) => (c.userData = { type: "racingcars" }));
+    this.cityGroup.add(g);
+  }
+
   private buildBoutiqueHouses() {
     const houses: { x: number; wall: number; roof: number; door: number; name: string }[] = [
       { x: 11, wall: 0xf6d8c8, roof: 0xb4533a, door: 0x7c4a24, name: "Maple Cottage" },
@@ -7693,9 +8304,12 @@ export class ParkScene {
     // ---- Access road from the city, running along the BOTTOM of the park
     // (due west) straight through the MUSIC SCHOOL UNDERPASS and into the
     // terminal entrance — it never runs along the mayor's house. ----
-    const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(38, 5.4), darkAsphalt);
+    // BUGFIX: the road used to stop at x = -33 while the airport's park road
+    // started at x = -37.8, leaving a 4.8 m hole in the middle of the street.
+    // Extend it all the way to the terminal so the two segments meet cleanly.
+    const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(48, 5.4), darkAsphalt);
     mainRoad.geometry.rotateX(-Math.PI / 2);
-    mainRoad.position.set(-14, 0.02, 11); // x -33 .. 5
+    mainRoad.position.set(-19, 0.02, 11); // x -43 .. 5, joins the airport road
     mainRoad.userData = { type: "city_floor" };
     g.add(mainRoad);
     // Inside the airport: from the entrance south to the covered car park
@@ -7704,7 +8318,7 @@ export class ParkScene {
     parkRoad.position.set(-40.5, 0.02, -5); // z -24 .. 14
     parkRoad.userData = { type: "city_floor" };
     g.add(parkRoad);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.18), yellow);
       dash.geometry.rotateX(-Math.PI / 2);
       dash.position.set(1 - i * 4.4, 0.03, 11);
@@ -7827,6 +8441,86 @@ export class ParkScene {
     const pSign = this.civicSign("🅿️ AIRPORT PARKING", "#1d4ed8", "#ffffff", 4.2);
     pSign.position.set(lotX, 4.9, lotZ + lotD / 2 + 0.3);
     g.add(pSign);
+
+    // ---- BASEMENT CAR PARK -------------------------------------------------
+    // The old route drove straight into the upper bay. Now a solid wall stops
+    // the car there and a ramp on the RIGHT takes it down to a proper lower
+    // garage with its own walls, pillars and painted bays.
+    const garageWallMat = new THREE.MeshStandardMaterial({ color: 0xc8ced6, roughness: 0.85 });
+    const lowerY = -5.2;
+    const rampX = -40.5;
+    const rampLen = Math.hypot(18, 5.2);
+    const rampAngle = Math.atan2(5.2, 18);
+
+    // solid wall across the old drive-through at z = -13.5 (gap left for ramp)
+    const barrier = (bx: number, bw: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, 5.2, 0.7), garageWallMat);
+      m.position.set(bx, -2.6, -13.5);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+    };
+    barrier(-50, 13);
+    barrier(-33.5, 7);
+
+    // the descending ramp itself
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.35, rampLen), darkAsphalt);
+    ramp.position.set(rampX, -2.6, -6);
+    ramp.rotation.x = -rampAngle;
+    ramp.receiveShadow = true;
+    g.add(ramp);
+    // ramp side kerbs + walls
+    for (const sx of [-1, 1]) {
+      const kerb = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.4, rampLen), garageWallMat);
+      kerb.position.set(rampX + sx * 3.2, -2.2, -6);
+      kerb.rotation.x = -rampAngle;
+      g.add(kerb);
+    }
+    // guide stripes down the ramp
+    for (let i = 0; i < 7; i++) {
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 1.6), yellow);
+      s.geometry.rotateX(-Math.PI / 2);
+      s.position.set(rampX, 0.05 - i * (5.2 / 7), 2 - i * 2.6);
+      g.add(s);
+    }
+    const rampSign = this.civicSign("↓ BASEMENT PARKING", "#f59e0b", "#1f2937", 3.6);
+    rampSign.position.set(rampX, 4.6, 4.5);
+    rampSign.rotation.y = Math.PI;
+    g.add(rampSign);
+
+    // lower garage floor + walls
+    const lowerFloor = new THREE.Mesh(new THREE.PlaneGeometry(24, 13), asphalt);
+    lowerFloor.geometry.rotateX(-Math.PI / 2);
+    lowerFloor.position.set(-44, lowerY + 0.02, -20);
+    lowerFloor.receiveShadow = true;
+    g.add(lowerFloor);
+    const garageWall = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), garageWallMat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+    };
+    garageWall(24, 5.2, 0.7, -44, lowerY + 2.6, -26.5); // back
+    garageWall(0.7, 5.2, 13, -56, lowerY + 2.6, -20);    // west
+    garageWall(0.7, 5.2, 13, -32, lowerY + 2.6, -20);    // east
+    // ceiling slab with a hole where the ramp comes down
+    garageWall(11, 0.5, 13, -50.5, -0.2, -20);
+    garageWall(8, 0.5, 13, -36, -0.2, -20);
+    for (const px of [-53, -47, -41, -35]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), pillarMat);
+      p.position.set(px, lowerY + 2.6, -24);
+      g.add(p);
+    }
+    for (let i = 0; i < 7; i++) {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 10), white);
+      line.geometry.rotateX(-Math.PI / 2);
+      line.position.set(-53 + i * 3, lowerY + 0.04, -20);
+      g.add(line);
+    }
+    const lowerSign = this.civicSign("🏁 BASEMENT BAYS", "#1d4ed8", "#ffffff", 3.2);
+    lowerSign.position.set(-44, lowerY + 4.3, -26);
+    g.add(lowerSign);
 
     // ---- Two control towers ----
     const makeTower = (tx: number, tz: number, hgt: number) => {
@@ -8215,6 +8909,33 @@ export class ParkScene {
       const bell = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 12), gold);
       bell.position.set(0, -0.4, 0.3);
       g.add(bell);
+    } else if (id === "sweater" || id === "santasuit" || id === "superhero") {
+      // Outfits are shown as a little garment on the mannequin bust.
+      const outfitColor = id === "sweater" ? 0x166534 : id === "santasuit" ? 0xdc2626 : 0x2563eb;
+      const trimColor = id === "sweater" ? 0xa7c957 : id === "santasuit" ? 0xf8fafc : 0xfacc15;
+      const torso = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.31, 0.55, 14, 1, true),
+        new THREE.MeshStandardMaterial({ color: outfitColor, side: THREE.DoubleSide, roughness: 0.85 })
+      );
+      torso.position.y = -0.28;
+      g.add(torso);
+      [-0.29, 0.05].forEach((y) => {
+        const band = new THREE.Mesh(
+          new THREE.TorusGeometry(0.355, 0.045, 8, 16),
+          new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.8 })
+        );
+        band.rotation.x = Math.PI / 2;
+        band.position.y = y;
+        g.add(band);
+      });
+      if (id === "superhero") {
+        const cape = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.6, 0.8),
+          new THREE.MeshStandardMaterial({ color: 0xbc4749, side: THREE.DoubleSide, roughness: 0.7 })
+        );
+        cape.position.set(0, -0.4, -0.3);
+        g.add(cape);
+      }
     }
     return g;
   }
@@ -10012,6 +10733,21 @@ export class ParkScene {
     const tCeil = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.14, tunnelHalf * 2), liningMat);
     tCeil.position.set(0, tunnelH - 0.07, 0);
     g.add(tCeil);
+    // The airport road dips gently as it passes beneath the school, so the
+    // car noses down here too before the big basement ramp further west.
+    const dipFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, tunnelHalf * 2),
+      new THREE.MeshStandardMaterial({ color: 0x3b4045, roughness: 0.95 })
+    );
+    dipFloor.geometry.rotateX(-Math.PI / 2);
+    dipFloor.position.y = -0.35;
+    dipFloor.userData = { type: "city_floor" };
+    g.add(dipFloor);
+    for (const ex of [-1, 1]) {
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, tunnelHalf * 2), liningMat);
+      lip.position.set(ex * (w / 2 - 0.6), -0.175, 0);
+      g.add(lip);
+    }
     // Portal frames on both faces so the road entrance reads clearly
     const portalMat = new THREE.MeshStandardMaterial({ color: 0x9a6b2f, roughness: 0.6 });
     for (const side of [1, -1]) {
@@ -10342,19 +11078,25 @@ export class ParkScene {
     ped.castShadow = true;
     ped.receiveShadow = true;
     g.add(ped);
-    // Flag pole + flag on the roof ridge
+    // Custom waving flag over City Hall: Happy's green-and-gold paw banner.
     const pole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.05, 0.05, 3.2, 8),
       new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 })
     );
     pole.position.set(-1.6, h + 2.1 + 1.5, -1.6);
     g.add(pole);
+    const flagGeo = new THREE.PlaneGeometry(1.4, 0.9, 12, 6);
+    flagGeo.translate(0.7, 0, 0); // hinge at x = 0, next to the pole
     const flag = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.4, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0xc0392b, side: THREE.DoubleSide, roughness: 0.7 })
+      flagGeo,
+      new THREE.MeshStandardMaterial({
+        map: this.makeHappyFlagTexture(), side: THREE.DoubleSide, roughness: 0.65,
+      })
     );
-    flag.position.set(-0.9, h + 2.1 + 2.5, -1.6);
+    flag.position.set(-1.58, h + 2.1 + 2.5, -1.6);
+    flag.userData = { type: "townhall_flag" };
     g.add(flag);
+    this.townHallFlag = flag;
     // Name sign + glass doors on the east face
     const sign = this.civicSign("🏛️ TOWN HALL", "#6b4b2a", "#ffffff", 4.8);
     sign.position.set(w / 2 + 0.95, h - 0.6, 0);
@@ -10381,6 +11123,8 @@ export class ParkScene {
     g.position.set(-16, 0, -20);
     g.userData = { type: "townhall" };
     g.traverse((c) => (c.userData = { type: "townhall" }));
+    // Restore the flag's own tag so a tap on it can be handled separately.
+    if (this.townHallFlag) this.townHallFlag.userData = { type: "townhall_flag" };
     this.townHallGroup = g;
     this.cityGroup.add(g);
   }
@@ -10682,6 +11426,13 @@ export class ParkScene {
   }
 
   private updateCivicDistrict(delta: number) {
+    if (this.flagBubbleTimer > 0) {
+      this.flagBubbleTimer -= delta;
+      if (this.flagBubbleTimer <= 0) {
+        this.disposeSprite(this.flagBubble);
+        this.flagBubble = null;
+      }
+    }
     if (this.clerkBubbleTimer > 0) {
       this.clerkBubbleTimer -= delta;
       if (this.clerkBubbleTimer <= 0) {
@@ -10709,6 +11460,20 @@ export class ParkScene {
       const mat = (b as THREE.Mesh).material as THREE.MeshStandardMaterial;
       if (mat) mat.emissiveIntensity = pulse;
     });
+    // Custom City Hall banner: a real wave, pinned at the flagpole edge.
+    if (this.townHallFlag) {
+      const geo = this.townHallFlag.geometry as THREE.PlaneGeometry;
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      const t = this.lampFlickerT;
+      for (let i = 0; i < pos.count; i += 1) {
+        const x = pos.getX(i);
+        const strength = Math.min(1, Math.max(0, x / 1.4));
+        pos.setZ(i, Math.sin(t * 3.2 + x * 3.1) * 0.17 * strength);
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+      this.townHallFlag.rotation.y = Math.sin(t * 1.7) * 0.1;
+    }
   }
 
   public enterMusicSchool() {
@@ -10720,7 +11485,8 @@ export class ParkScene {
 
   public exitMusicSchool() {
     if (this.viewMode !== "musicschool") return;
-    this.exitToCity(-12.4, 11);
+    // Come back out onto the front path, not beside the underpass tunnel.
+    this.exitToCity(-18, 4.8);
     if (this.onMusicSchoolExited) this.onMusicSchoolExited();
   }
 
@@ -10757,6 +11523,24 @@ export class ParkScene {
     sound.playBark("high");
     this.storeDogSay("Woof! Welcome to my cake store! 🎂 Would you like to set your birthday?");
     if (this.onStoreDogTalked) this.onStoreDogTalked();
+  }
+
+  /** Happy asks the trainer a question right next to the City Hall flag. */
+  public askAtFlag(text: string) {
+    this.disposeSprite(this.flagBubble);
+    this.flagBubble = this.makeSpeechSprite({
+      canvasW: 700,
+      canvasH: 260,
+      bg: "rgba(255, 247, 237, 0.97)",
+      border: "#A7C957",
+      lines: [
+        { text: "🐾 Happy", size: 28, color: "#386641", bold: true },
+        { text, size: 34, color: "#111827", bold: true },
+      ],
+    });
+    this.flagBubble.position.set(-13.5, 4.4, -18);
+    this.cityGroup.add(this.flagBubble);
+    this.flagBubbleTimer = 9;
   }
 
   /** Update the shop dog's speech bubble (also used by React). */
@@ -10986,6 +11770,9 @@ export class ParkScene {
       this.holidayDecorGroup.remove(this.holidayDecorGroup.children[0]);
     }
     this.holidayDecorGroup = new THREE.Group();
+    this.christmasTreeGroup = null;
+    this.christmasTableGroup = new THREE.Group();
+    this.christmasTorches = [];
 
     if (holiday === "halloween") {
       // 🎃 Pumpkins along the entrance path
@@ -11054,6 +11841,106 @@ export class ParkScene {
       );
       bow.position.set(-5, 1.45, -2.5);
       this.holidayDecorGroup.add(bow);
+
+      // 🎄 A real Christmas tree on the lawn, beside the fountain path.
+      // Tapping it opens the Advent calendar (24 little doors).
+      this.christmasTreeGroup = new THREE.Group();
+      const tree = this.christmasTreeGroup;
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.17, 0.22, 0.8, 10),
+        new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 1 })
+      );
+      trunk.position.y = 0.4;
+      tree.add(trunk);
+      const tiers = [
+        { r: 1.05, h: 1.65, y: 1.55 },
+        { r: 0.82, h: 1.45, y: 2.45 },
+        { r: 0.56, h: 1.2, y: 3.2 },
+      ];
+      tiers.forEach((tier, ti) => {
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(tier.r, tier.h, 12),
+          new THREE.MeshStandardMaterial({ color: ti % 2 ? 0x14663a : 0x0f5c32, roughness: 0.9 })
+        );
+        cone.position.y = tier.y;
+        cone.castShadow = true;
+        tree.add(cone);
+      });
+      const baubleColors = [0xdc2626, 0xfacc15, 0x60a5fa, 0xf8fafc];
+      for (let i = 0; i < 14; i++) {
+        const a = i * 2.399;
+        const yy = 1.05 + (i % 7) * 0.32;
+        const rr = 0.9 - (yy - 1.05) * 0.24;
+        const bauble = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 8, 8),
+          new THREE.MeshStandardMaterial({
+            color: baubleColors[i % 4], emissive: baubleColors[i % 4], emissiveIntensity: 0.25,
+          })
+        );
+        bauble.position.set(Math.cos(a) * rr, yy, Math.sin(a) * rr);
+        tree.add(bauble);
+      }
+      const star = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.24, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xffe066, emissive: 0xffb300, emissiveIntensity: 1.1, metalness: 0.3,
+        })
+      );
+      star.position.y = 4.05;
+      tree.add(star);
+      tree.position.set(-11.5, 0, 3.5);
+      tree.userData = { type: "xmas_tree" };
+      tree.traverse((o) => Object.assign(o.userData, { type: "xmas_tree" }));
+      this.holidayDecorGroup.add(tree);
+      const treeSign = this.civicSign("🎄 ADVENT CALENDAR", "#166534", "#ffffff", 2.6);
+      treeSign.position.set(0, 1.4, 1.15);
+      tree.add(treeSign);
+
+      // 🎁 A little hearth table by the path: four Sunday torches + wreath.
+      this.christmasTableGroup = new THREE.Group();
+      this.christmasTableGroup.position.set(-9.2, 0, -0.6);
+      this.christmasTorches = [];
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4a21, roughness: 0.9 });
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 0.16, 24), woodMat);
+      top.position.y = 0.92;
+      top.castShadow = true;
+      this.christmasTableGroup.add(top);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.9, 8), woodMat);
+      leg.position.y = 0.45;
+      this.christmasTableGroup.add(leg);
+      const tableWreath = new THREE.Mesh(
+        new THREE.TorusGeometry(0.5, 0.12, 10, 24),
+        new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 })
+      );
+      tableWreath.rotation.x = -Math.PI / 2;
+      tableWreath.position.y = 1.03;
+      this.christmasTableGroup.add(tableWreath);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const torch = new THREE.Group();
+        const stick = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.07, 0.1, 0.68, 8),
+          new THREE.MeshStandardMaterial({ color: 0x5b3a1e, roughness: 1 })
+        );
+        stick.position.y = 0.34;
+        torch.add(stick);
+        const wick = new THREE.Mesh(
+          new THREE.ConeGeometry(0.12, 0.32, 8),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0 })
+        );
+        wick.position.y = 0.78;
+        wick.visible = false;
+        torch.add(wick);
+        torch.position.set(Math.cos(a) * 0.85, 1.0, Math.sin(a) * 0.85);
+        torch.userData = { type: "xmas_torch", torchIndex: i };
+        torch.traverse((o) => Object.assign(o.userData, { type: "xmas_torch", torchIndex: i }));
+        this.christmasTorches.push(wick);
+        this.christmasTableGroup.add(torch);
+      }
+      const tableSign = this.civicSign("🕯️ SUNDAY TORCHES", "#166534", "#ffffff", 2.2);
+      tableSign.position.set(0, 1.95, 0);
+      this.christmasTableGroup.add(tableSign);
+      this.holidayDecorGroup.add(this.christmasTableGroup);
     } else if (holiday === "july4") {
       // 🇺🇸 Little flag stands near the path
       [[-2.5, 4.5], [1.5, 5.2]].forEach(([x, z]) => {
@@ -11085,6 +11972,147 @@ export class ParkScene {
       pumpkin.visible = holiday === "halloween";
     });
     this.trickOrTreated.clear();
+  }
+
+  /**
+   * Art-deco Empire State style tower at the north edge of the city, with a
+   * giant screen broadcasting "Happy News" — a TV show about the new update.
+   */
+  private buildEmpireStateNewsTower(parent: THREE.Group) {
+    const tower = new THREE.Group();
+    const stone = new THREE.MeshStandardMaterial({ color: 0x8c9aab, roughness: 0.65, metalness: 0.1 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x5d6b7d, roughness: 0.8 });
+
+    const tiers = [
+      { w: 7.6, h: 13, y: 6.5 },
+      { w: 5.4, h: 6, y: 16 },
+      { w: 3.6, h: 4.5, y: 21.25 },
+    ];
+    tiers.forEach((tier) => {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(tier.w, tier.h, tier.w), stone);
+      block.position.y = tier.y;
+      block.castShadow = true;
+      tower.add(block);
+    });
+    for (let i = 0; i < 6; i += 1) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 12.4, 0.06), dark);
+      strip.position.set(-3 + i * 1.2, 6.6, 3.82);
+      tower.add(strip);
+    }
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 4.2), dark);
+    crown.position.y = 23.7;
+    tower.add(crown);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.45, 6, 8), stone);
+    spire.position.y = 27;
+    tower.add(spire);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4, 6), dark);
+    antenna.position.y = 31.5;
+    tower.add(antenna);
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff3b30, emissiveIntensity: 1 })
+    );
+    beacon.position.y = 33.4;
+    tower.add(beacon);
+
+    // The jumbo screen on the south face, visible from the city square.
+    const c = document.createElement("canvas");
+    c.width = 1024;
+    c.height = 576;
+    const f = c.getContext("2d")!;
+    const grad = f.createLinearGradient(0, 0, 0, 576);
+    grad.addColorStop(0, "#0b1e3a");
+    grad.addColorStop(1, "#123b63");
+    f.fillStyle = grad;
+    f.fillRect(0, 0, 1024, 576);
+    f.fillStyle = "#dc2626";
+    f.fillRect(0, 0, 1024, 76);
+    f.fillStyle = "#ffffff";
+    f.font = "bold 44px system-ui, sans-serif";
+    f.fillText("📰 HAPPY NEWS", 34, 52);
+    f.textAlign = "right";
+    f.font = "bold 30px system-ui, sans-serif";
+    f.fillText("● LIVE", 990, 50);
+    f.textAlign = "left";
+    f.fillStyle = "#facc15";
+    f.font = "bold 68px Georgia, serif";
+    f.fillText("A NEW HAPPY UPDATE", 54, 158);
+    f.fillStyle = "#f8fafc";
+    f.font = "bold 52px Georgia, serif";
+    f.fillText("HAS ARRIVED!", 54, 222);
+    f.fillStyle = "#bfdbfe";
+    f.font = "bold 34px system-ui, sans-serif";
+    const bullets = [
+      "🏰 Happy & Dungeons — two islands to explore!",
+      "🎄 A Christmas tree + 24-door Advent calendar",
+      "🗞️ Happy now brings you the morning paper",
+      "👋 New tricks, outfits & two new minigames",
+    ];
+    bullets.forEach((line, i) => f.fillText(line, 70, 300 + i * 52));
+    f.fillStyle = "#0b1e3a";
+    f.fillRect(0, 520, 1024, 56);
+    f.fillStyle = "#a7c957";
+    f.font = "bold 28px system-ui, sans-serif";
+    f.fillText("🐾 EXCLUSIVE: EVERYTHING IS BETTER WITH A GOOD DOG  •  MORE FROM HAPPY CITY AFTER THE BREAK", 28, 557);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(10.5, 5.9),
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    );
+    screen.position.set(0, 15.5, 3.95);
+    screen.userData = { type: "news_screen" };
+    tower.add(screen);
+    this.newsScreenMesh = screen;
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(11, 6.4),
+      new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.18 })
+    );
+    glow.position.set(0, 15.5, 3.9);
+    tower.add(glow);
+    [-5.6, 5.6].forEach((x) => {
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfde68a })
+      );
+      bulb.position.set(x, 15.5, 4.1);
+      tower.add(bulb);
+    });
+
+    tower.position.set(6, 0, -59);
+    parent.add(tower);
+  }
+
+  /** Happy's custom City Hall banner: a green field, gold paw, red border. */
+  private makeHappyFlagTexture(): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = 224;
+    c.height = 144;
+    const f = c.getContext("2d")!;
+    f.fillStyle = "#A7C957";
+    f.fillRect(0, 0, 224, 144);
+    f.fillStyle = "#386641";
+    f.fillRect(0, 0, 224, 12);
+    f.fillRect(0, 132, 224, 12);
+    f.fillStyle = "#BC4749";
+    f.fillRect(0, 12, 12, 120);
+    // Big paw print in the centre.
+    f.fillStyle = "#F2E8CF";
+    f.beginPath();
+    f.ellipse(126, 92, 31, 25, 0, 0, Math.PI * 2);
+    f.fill();
+    [[-25, -26], [-4, -38], [20, -34], [38, -16]].forEach(([dx, dy]) => {
+      f.beginPath();
+      f.ellipse(126 + dx, 92 + dy, 9, 12, dx * 0.02, 0, Math.PI * 2);
+      f.fill();
+    });
+    f.fillStyle = "#386641";
+    f.font = "bold 17px system-ui, sans-serif";
+    f.textAlign = "center";
+    f.fillText("HAPPY", 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
   }
 
   private makeUsFlagTexture(): THREE.CanvasTexture {
@@ -11721,6 +12749,40 @@ export class ParkScene {
           o = o.parent;
         }
       }
+      // Campfire — tap to see whether Happy played today and the streak.
+      if (raycaster.intersectObject(this.campfireGroup, true).length > 0) {
+        sound.playButtonTap();
+        if (this.onCampfireClicked) this.onCampfireClicked();
+        return;
+      }
+      // December Christmas tree — opens the Advent calendar.
+      if (this.christmasTreeGroup && raycaster.intersectObject(this.christmasTreeGroup, true).length > 0) {
+        sound.playButtonTap();
+        if (this.onChristmasTreeClicked) this.onChristmasTreeClicked();
+        return;
+      }
+      // Happy himself — take the newspaper from his mouth.
+      if (raycaster.intersectObject(this.dog.group, true).length > 0) {
+        sound.playSoftWoof();
+        if (this.onDogClicked) this.onDogClicked();
+        return;
+      }
+      // December hearth table — light one torch per Sunday.
+      if (this.christmasTableGroup.children.length > 0) {
+        const xmasHits = raycaster.intersectObject(this.christmasTableGroup, true);
+        if (xmasHits.length > 0) {
+          let o: THREE.Object3D | null = xmasHits[0].object;
+          while (o) {
+            const ud = o.userData as { type?: string; torchIndex?: number };
+            if (ud && ud.type === "xmas_torch" && this.onChristmasTorchClicked) {
+              sound.playButtonTap();
+              this.onChristmasTorchClicked();
+              return;
+            }
+            o = o.parent;
+          }
+        }
+      }
       // C. The tabletop games table — checked FIRST: it sits just in front of
       // the dog house, so its roof would otherwise swallow the tap.
       const tableHits = raycaster.intersectObject(this.tabletopTableGroup, true);
@@ -11869,6 +12931,19 @@ export class ParkScene {
         if (this.onMusicSchoolClicked) this.onMusicSchoolClicked();
         return;
       }
+      // Empire State Building news monitor — tap to read Happy News.
+      if (this.newsScreenMesh && raycaster.intersectObject(this.newsScreenMesh, false).length > 0) {
+        sound.playButtonTap();
+        if (this.onNewsScreenClicked) this.onNewsScreenClicked();
+        return;
+      }
+      // The custom flag is checked FIRST — otherwise the Town Hall hit test
+      // would swallow the tap and simply open the building.
+      if (this.townHallFlag && raycaster.intersectObject(this.townHallFlag, false).length > 0) {
+        sound.playButtonTap();
+        if (this.onTownHallFlagClicked) this.onTownHallFlagClicked();
+        return;
+      }
       if (raycaster.intersectObject(this.townHallGroup, true).length > 0) {
         if (this.onTownHallClicked) this.onTownHallClicked();
         return;
@@ -11884,6 +12959,16 @@ export class ParkScene {
       }
       if (raycaster.intersectObject(this.toolStoreGroup, true).length > 0) {
         if (this.onToolStoreClicked) this.onToolStoreClicked();
+        return;
+      }
+      // Racing Cars ticket shop at the back of Boutique Row
+      if (raycaster.intersectObject(this.racingCarsGroup, true).length > 0) {
+        if (this.onRacingCarsClicked) this.onRacingCarsClicked();
+        return;
+      }
+      // The new "Shop" across the street (swing & slide models in the window)
+      if (raycaster.intersectObject(this.playgroundShopGroup, true).length > 0) {
+        if (this.onPlaygroundShopClicked) this.onPlaygroundShopClicked();
         return;
       }
       // Boutique Row houses → knock for Halloween trick-or-treat
@@ -11928,6 +13013,31 @@ export class ParkScene {
         const groundHits = raycaster.intersectObject(this.cityGroundMesh, false);
         if (groundHits.length > 0) {
           this.walkTo(groundHits[0].point);
+          return;
+        }
+      }
+      return;
+    }
+
+    // ================= PLAYGROUND SHOP interactivity =================
+    if (this.viewMode === "playgroundshop") {
+      // Tap a 3D model on its pedestal → open the purchase card
+      for (const item of this.playgroundShopItems) {
+        if (raycaster.intersectObject(item.group, true).length > 0) {
+          sound.playButtonTap();
+          if (this.onPlaygroundItemClicked) this.onPlaygroundItemClicked(item.id);
+          return;
+        }
+      }
+      if (this.playgroundShopDoorMesh &&
+        raycaster.intersectObject(this.playgroundShopDoorMesh, false).length > 0) {
+        this.exitPlaygroundShop();
+        return;
+      }
+      if (this.playgroundShopFloorMesh) {
+        const floorHits = raycaster.intersectObject(this.playgroundShopFloorMesh, false);
+        if (floorHits.length > 0) {
+          this.walkTo(floorHits[0].point);
           return;
         }
       }
@@ -12205,7 +13315,7 @@ export class ParkScene {
     this.renderer.setSize(width, height);
   };
 
-  private updateCameraPosition() {
+  private updateCameraPosition(delta = 1 / 60) {
     // A zoom tween owns the camera while active (portal into machines)
     if (this.camTween.active) return;
     // Tabletop play: a free orbit around the board so the player can spin
@@ -12256,10 +13366,35 @@ export class ParkScene {
 
     if (!target) return;
 
-    this.camera.position.setFromSpherical(this.spherical).add(target);
+    // Damp the follow point instead of snapping to the dog every frame. This
+    // is what removes the jitter when Happy's physics micro-steps.
+    if (!this.camSeeded || this.camFollowPos.distanceTo(target) > 8) {
+      this.camFollowPos.copy(target); // teleport / intentional view change
+      this.camSeeded = true;
+    } else {
+      this.camFollowPos.lerp(target, 1 - Math.exp(-9 * delta));
+    }
+
+    // Smooth the orbit angles too — pointer events write `spherical` directly,
+    // and without this the camera inherits every tiny mouse movement.
+    if (!this.camSmoothSeeded) {
+      this.camSmoothSpherical.copy(this.spherical);
+      this.camSmoothSeeded = true;
+    } else {
+      const k = 1 - Math.exp(-12 * delta);
+      const s = this.camSmoothSpherical;
+      const t = this.spherical;
+      s.radius += (t.radius - s.radius) * k;
+      s.phi += (t.phi - s.phi) * k;
+      let dth = (t.theta - s.theta + Math.PI) % (Math.PI * 2);
+      if (dth < 0) dth += Math.PI * 2;
+      s.theta += (dth - Math.PI) * k;
+    }
+
+    this.camera.position.setFromSpherical(this.camSmoothSpherical).add(this.camFollowPos);
     // Never let the interior camera slip outside the walls (no more void!)
     this.confineCameraToRoom();
-    this.camera.lookAt(target);
+    this.camera.lookAt(this.camFollowPos);
   }
 
   /**
@@ -12269,6 +13404,9 @@ export class ParkScene {
    */
   private confineCameraToRoom() {
     const c = this.camera.position;
+    let bx: [number, number] | null = null;
+    let by: [number, number] | null = null;
+    let bz: [number, number] | null = null;
     if (
       this.viewMode === "cakestore" ||
       this.viewMode === "musicschool" ||
@@ -12276,32 +13414,32 @@ export class ParkScene {
       this.viewMode === "library" ||
       this.viewMode === "clothing" ||
       this.viewMode === "toolshop" ||
+      this.viewMode === "playgroundshop" ||
       this.viewMode === "cafe"
     ) {
-      c.x = THREE.MathUtils.clamp(c.x, -9.4, 9.4);
-      c.y = THREE.MathUtils.clamp(c.y, 0.8, 4.3);
-      c.z = THREE.MathUtils.clamp(c.z, -6.5, 6.5);
-      return;
+      bx = [-9.4, 9.4];
+      by = [0.8, 4.3];
+      bz = [-6.5, 6.5];
+    } else if (this.viewMode === "house") {
+      if (this.houseRoom === "hallway") {
+        bx = [-4.4, 4.4]; by = [0.8, 4.2]; bz = [-5.7, 5.7];
+      } else if (this.houseRoom === "bathroom") {
+        bx = [-5.6, 5.6]; by = [0.8, 3.9]; bz = [-4.6, 4.6];
+      } else if (this.houseRoom === "upstairs") {
+        bx = [-5.6, 5.6]; by = [0.8, 3.3]; bz = [-4.1, 4.1];
+      } else {
+        bx = [-4.7, 4.7]; by = [0.8, 3.8]; bz = [-4.7, 4.7];
+      }
     }
-    if (this.viewMode !== "house") return;
-    if (this.houseRoom === "hallway") {
-      c.x = THREE.MathUtils.clamp(c.x, -4.4, 4.4);
-      c.y = THREE.MathUtils.clamp(c.y, 0.8, 4.2);
-      c.z = THREE.MathUtils.clamp(c.z, -5.7, 5.7);
-    } else if (this.houseRoom === "bathroom") {
-      c.x = THREE.MathUtils.clamp(c.x, -5.6, 5.6);
-      c.y = THREE.MathUtils.clamp(c.y, 0.8, 3.9);
-      c.z = THREE.MathUtils.clamp(c.z, -4.6, 4.6);
-    } else if (this.houseRoom === "upstairs") {
-      c.x = THREE.MathUtils.clamp(c.x, -5.6, 5.6);
-      c.y = THREE.MathUtils.clamp(c.y, 0.8, 3.3);
-      c.z = THREE.MathUtils.clamp(c.z, -4.1, 4.1);
-    } else {
-      // Living room / kitchen (10x10)
-      c.x = THREE.MathUtils.clamp(c.x, -4.7, 4.7);
-      c.y = THREE.MathUtils.clamp(c.y, 0.8, 3.8);
-      c.z = THREE.MathUtils.clamp(c.z, -4.7, 4.7);
-    }
+    if (!bx || !by || !bz) return;
+    // Ease toward the clamped position instead of snapping, so orbiting near
+    // a wall no longer produces one-frame jitters.
+    const goal = new THREE.Vector3(
+      THREE.MathUtils.clamp(c.x, bx[0], bx[1]),
+      THREE.MathUtils.clamp(c.y, by[0], by[1]),
+      THREE.MathUtils.clamp(c.z, bz[0], bz[1])
+    );
+    c.lerp(goal, 0.35);
   }
 
   public setTimeOfDay(time: TimeOfDay) {
@@ -12722,6 +13860,7 @@ export class ParkScene {
     this.libraryInteriorGroup.visible = false;
     this.clothingStoreInteriorGroup.visible = false;
     this.toolStoreInteriorGroup.visible = false;
+    this.playgroundShopInteriorGroup.visible = false;
     this.cafeInteriorGroup.visible = false;
     this.galaxyGroup.visible = false;
     this.highwayGroup.visible = false;
@@ -13876,6 +15015,7 @@ export class ParkScene {
       this.viewMode === "library" ||
       this.viewMode === "clothing" ||
       this.viewMode === "toolshop" ||
+      this.viewMode === "playgroundshop" ||
       this.viewMode === "cafe"
     ) {
       // The big rectangular shop floor inside the square building
@@ -13910,8 +15050,10 @@ export class ParkScene {
       };
     }
     return {
-      x: THREE.MathUtils.clamp(x, -12.0, 12.0),
-      z: THREE.MathUtils.clamp(z, -12.0, 12.0),
+      // The lawn is now a huge open meadow: run from the dog house all the
+      // way to the far flowerbeds and the forest wall on every side.
+      x: THREE.MathUtils.clamp(x, -30, 30),
+      z: THREE.MathUtils.clamp(z, -24, 26),
     };
   }
 
@@ -14151,6 +15293,10 @@ export class ParkScene {
       this.updatePresentTable(delta);
       this.updateToolStore(delta);
 
+      // Campfire flames + bought swing seats
+      this.updateCampfire(delta, elapsed);
+      this.updatePlayground(delta, elapsed);
+
       // Supermarket glass doors sliding open / shut
       this.updateSupermarketDoors(delta);
 
@@ -14179,7 +15325,7 @@ export class ParkScene {
 
       // Camera follow (and always track during car-ride cinematics)
       if (this.followDog || this.sideCam || this.cinematicCam) {
-        this.updateCameraPosition();
+        this.updateCameraPosition(delta);
       }
 
       this.renderer.render(this.scene, this.camera);

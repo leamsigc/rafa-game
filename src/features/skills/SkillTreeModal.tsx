@@ -15,6 +15,7 @@ import { DogAction, PetStats, SkillCategory, SkillNode } from "../../types/pet";
 import { SKILL_NODES } from "./skillTreeData";
 import { sound } from "../../utils/audio";
 import confetti from "canvas-confetti";
+import { useT } from "../i18n/I18nContext";
 
 interface SkillTreeModalProps {
   stats: PetStats;
@@ -29,6 +30,7 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
   onTryTrick,
   onClose,
 }) => {
+  const t = useT();
   const [selectedCategory, setSelectedCategory] = useState<SkillCategory | "all">("all");
   const [activeNode, setActiveNode] = useState<SkillNode | null>(null);
 
@@ -86,14 +88,14 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-black text-white tracking-tight">
-                  {stats.name}'s Canine Skill Tree
+                  {t("{name}'s Canine Skill Tree", { name: stats.name })}
                 </h2>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#A7C957]/30 text-[#F2E8CF] border border-[#6A994E]/40">
-                  {unlockedSet.size} / {SKILL_NODES.length} Unlocked
+                  {t("{n} / {total} Unlocked", { n: unlockedSet.size, total: SKILL_NODES.length })}
                 </span>
               </div>
               <p className="text-xs text-[#F2E8CF]/80">
-                Spend mini-game rewards to unlock tricks, behaviors & passive bonuses!
+                {t("Spend mini-game rewards to unlock tricks, behaviors & passive bonuses!")}
               </p>
             </div>
           </div>
@@ -101,12 +103,12 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
           <div className="flex items-center gap-3">
             {/* Coin Balance Badge */}
             <div
-              title="Rewards earned from Agility, Treat Catch & Fetch"
+              title={t("Rewards earned from Agility, Treat Catch & Fetch")}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F2E8CF] text-[#386641] rounded-2xl font-black text-sm shadow-xs border border-white/20"
             >
               <Coins className="w-4 h-4 text-[#D4A373]" />
               <span>{stats.coins}</span>
-              <span className="text-[10px] text-[#386641]/70 uppercase">Coins</span>
+              <span className="text-[10px] text-[#386641]/70 uppercase">{t("Coins")}</span>
             </div>
 
             <button
@@ -129,7 +131,7 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                   : "bg-white/80 hover:bg-white text-[#386641]"
               }`}
             >
-              All Skills ({SKILL_NODES.length})
+              {t("All Skills ({n})", { n: SKILL_NODES.length })}
             </button>
             <button
               onClick={() => setSelectedCategory("tricks")}
@@ -139,7 +141,7 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                   : "bg-white/80 hover:bg-white text-[#386641]"
               }`}
             >
-              <span>🎾</span> Tricks & Agility
+              <span>🎾</span> {t("Tricks & Agility")}
             </button>
             <button
               onClick={() => setSelectedCategory("affection")}
@@ -149,7 +151,7 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                   : "bg-white/80 hover:bg-white text-[#386641]"
               }`}
             >
-              <span>❤️</span> Bond & Affection
+              <span>❤️</span> {t("Bond & Affection")}
             </button>
             <button
               onClick={() => setSelectedCategory("vitality")}
@@ -159,16 +161,16 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                   : "bg-white/80 hover:bg-white text-[#386641]"
               }`}
             >
-              <span>⚡</span> Vitality & Perks
+              <span>⚡</span> {t("Vitality & Perks")}
             </button>
           </div>
 
           <div className="text-xs font-bold text-[#386641]/80 hidden md:flex items-center gap-3">
             <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#6A994E]" /> Active
+              <span className="w-2.5 h-2.5 rounded-full bg-[#6A994E]" /> {t("Active")}
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#BC4749]" /> Passive
+              <span className="w-2.5 h-2.5 rounded-full bg-[#BC4749]" /> {t("Passive")}
             </span>
           </div>
         </div>
@@ -211,20 +213,20 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                       <div>
                         <div className="flex items-center gap-1.5">
                           <h3 className="font-black text-sm text-[#386641] leading-tight">
-                            {node.name}
+                            {t(node.name)}
                           </h3>
                         </div>
                         <div className="flex items-center gap-1 mt-0.5">
                           <span className="text-[10px] font-bold px-2 py-0.2 rounded-full bg-[#386641]/10 text-[#386641]">
-                            Tier {node.tier}
+                            {t("Tier {n}", { n: node.tier })}
                           </span>
                           {node.isPassive ? (
                             <span className="text-[10px] font-bold px-2 py-0.2 rounded-full bg-[#BC4749]/15 text-[#BC4749]">
-                              Passive Bonus
+                              {t("Passive Bonus")}
                             </span>
                           ) : (
                             <span className="text-[10px] font-bold px-2 py-0.2 rounded-full bg-[#6A994E]/20 text-[#386641]">
-                              Action Trick
+                              {t("Action Trick")}
                             </span>
                           )}
                         </div>
@@ -244,19 +246,25 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
 
                   {/* Description & Benefit */}
                   <p className="text-xs text-[#386641]/80 mb-2 font-medium leading-relaxed">
-                    {node.description}
+                    {t(node.description)}
                   </p>
 
                   <div className="p-2.5 rounded-2xl bg-[#F2E8CF]/80 border border-[#386641]/10 text-xs font-bold text-[#386641] mb-3 flex items-start gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-[#D4A373] shrink-0 mt-0.5" />
-                    <span>{node.benefit}</span>
+                    <span>{t(node.benefit)}</span>
                   </div>
 
                   {/* Prerequisite warning if locked */}
                   {isLockedPrereq && (
                     <div className="text-[11px] font-semibold text-[#BC4749] mb-3 flex items-center gap-1">
                       <ShieldAlert className="w-3 h-3" />
-                      <span>Requires: {missingPrereqs.map((p) => SKILL_NODES.find((n) => n.id === p)?.name).join(", ")}</span>
+                      <span>
+                        {t("Requires: {names}", {
+                          names: missingPrereqs
+                            .map((p) => t(SKILL_NODES.find((n) => n.id === p)?.name ?? p))
+                            .join(", "),
+                        })}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -266,7 +274,7 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                   {isUnlocked ? (
                     <div className="w-full flex items-center justify-between gap-2">
                       <span className="text-xs font-black text-[#6A994E] flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Unlocked
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {t("Unlocked")}
                       </span>
                       {node.actionUnlocked && (
                         <button
@@ -277,7 +285,7 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                           className="px-3 py-1.5 bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] text-xs font-bold rounded-xl flex items-center gap-1 shadow-xs transition-transform active:scale-95 cursor-pointer"
                         >
                           <Play className="w-3 h-3 fill-current" />
-                          Perform
+                          {t("Perform")}
                         </button>
                       )}
                     </div>
@@ -285,7 +293,7 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                     <div className="w-full flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1 text-xs font-black text-[#386641]">
                         <Coins className="w-3.5 h-3.5 text-[#D4A373]" />
-                        <span>{node.cost} Coins</span>
+                        <span>{t("{cost} Coins", { cost: node.cost })}</span>
                       </div>
 
                       <button
@@ -299,7 +307,7 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
                             : "bg-[#386641]/10 text-[#386641]/40 cursor-not-allowed"
                         }`}
                       >
-                        {isNotEnoughCoins ? "Need More Coins" : isLockedPrereq ? "Locked" : "Unlock Skill"}
+                        {isNotEnoughCoins ? t("Need More Coins") : isLockedPrereq ? t("Locked") : t("Unlock Skill")}
                       </button>
                     </div>
                   )}
@@ -313,14 +321,14 @@ export const SkillTreeModal: React.FC<SkillTreeModalProps> = ({
         <div className="px-6 py-3.5 bg-[#e8dcb8] border-t border-[#386641]/15 flex flex-wrap items-center justify-between gap-3 text-xs text-[#386641]/90">
           <div className="flex items-center gap-2">
             <Award className="w-4 h-4 text-[#386641]" />
-            <span>Play mini-games (Agility Course, Treat Catch, Fetch) to earn more coins!</span>
+            <span>{t("Play mini-games (Agility Course, Treat Catch, Fetch) to earn more coins!")}</span>
           </div>
 
           <button
             onClick={onClose}
             className="px-5 py-2 bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
           >
-            Back to Park
+            {t("Back to Park")}
           </button>
         </div>
       </div>

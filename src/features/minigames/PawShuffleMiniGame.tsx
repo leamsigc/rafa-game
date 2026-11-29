@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { X, Search as SniffIcon, Sparkles } from "lucide-react";
 import { sound } from "../../utils/audio";
 import { logDayEvent, setLifetimeMax } from "../journal/dayJournal";
+import { useT } from "../i18n/I18nContext";
 
 interface PawShuffleMiniGameProps {
   dogName: string;
@@ -25,6 +26,7 @@ export const PawShuffleMiniGame: React.FC<PawShuffleMiniGameProps> = ({
   onClose,
   onGameComplete,
 }) => {
+  const t = useT();
   const [round, setRound] = useState(1);
   const [phase, setPhase] = useState<Phase>("reveal");
   const [treat] = useState(() => TREATS[Math.floor(Math.random() * TREATS.length)]);
@@ -82,7 +84,7 @@ export const PawShuffleMiniGame: React.FC<PawShuffleMiniGameProps> = ({
     later(() => {
       setRevealedBowl(null);
       setPhase("shuffle");
-      setPupFace(" tracker mode 🐾");
+      setPupFace("tracker mode 🐾");
       runShuffle(0);
     }, 1400);
   };
@@ -166,12 +168,12 @@ export const PawShuffleMiniGame: React.FC<PawShuffleMiniGameProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#386641]/20 bg-[#386641] text-[#F2E8CF]">
           <div>
-            <h3 className="text-base font-black text-white">🥣 Paw Shuffle</h3>
-            <p className="text-[11px] text-[#A7C957]/90 font-medium">Find the hidden treat — {dogName} is watching!</p>
+            <h3 className="text-base font-black text-white">🥣 {t("Paw Shuffle")}</h3>
+            <p className="text-[11px] text-[#A7C957]/90 font-medium">{t("Find the hidden treat — {dog} is watching!", { dog: dogName })}</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-black text-[#A7C957]">Round {round}</span>
-            <span className="text-xs font-black">🔥 Streak {streak}</span>
+            <span className="text-xs font-black text-[#A7C957]">{t("Round {round}", { round })}</span>
+            <span className="text-xs font-black">{t("🔥 Streak {streak}", { streak })}</span>
             <button onClick={onClose} className="p-2 rounded-xl hover:bg-[#2c5234] cursor-pointer">
               <X className="w-5 h-5" />
             </button>
@@ -181,12 +183,12 @@ export const PawShuffleMiniGame: React.FC<PawShuffleMiniGameProps> = ({
         <div className="p-5 space-y-4 flex-1 overflow-y-auto">
           {/* Watchful pup reaction line */}
           <div className="text-center bg-white/80 rounded-2xl border border-[#386641]/15 px-4 py-2.5">
-            <span className="text-sm font-black">{pupFace}</span>
+            <span className="text-sm font-black">{t(pupFace)}</span>
             <div className="text-[11px] font-bold text-[#386641]/70 mt-0.5">
-              {phase === "reveal" && `Watch the ${treat} closely...`}
-              {phase === "shuffle" && "Eyes on the bowls! They're swapping!"}
-              {phase === "pick" && "Where did the treat go? Pick a bowl!"}
-              {phase === "result" && revealedBowl === treatBowlId ? "TREAT FOUND! What a smart pup! 🎉" : "Aww, empty bowl. Try again!"}
+              {phase === "reveal" && t("Watch the {treat} closely...", { treat })}
+              {phase === "shuffle" && t("Eyes on the bowls! They're swapping!")}
+              {phase === "pick" && t("Where did the treat go? Pick a bowl!")}
+              {phase === "result" && (revealedBowl === treatBowlId ? t("TREAT FOUND! What a smart pup! 🎉") : t("Aww, empty bowl. Try again!"))}
             </div>
           </div>
 
@@ -234,11 +236,11 @@ export const PawShuffleMiniGame: React.FC<PawShuffleMiniGameProps> = ({
                   : "bg-[#386641]/15 text-[#386641]/50 cursor-not-allowed"
               }`}
             >
-              <SniffIcon className="w-4 h-4" /> Sniff Hint {hintUsed ? "(used)" : ""}
+              <SniffIcon className="w-4 h-4" /> {t("Sniff Hint")} {hintUsed ? t("(used)") : ""}
             </button>
             <div className="text-right">
-              <div className="text-xs font-black">🪙 {coins} coins earned</div>
-              <div className="text-[10px] font-bold text-[#386641]/60">Treats found: {score} • Misses: {misses}/3</div>
+              <div className="text-xs font-black">{t("🪙 {coins} coins earned", { coins })}</div>
+              <div className="text-[10px] font-bold text-[#386641]/60">{t("Treats found: {found} • Misses: {misses}/3", { found: score, misses })}</div>
             </div>
           </div>
         </div>
@@ -248,16 +250,16 @@ export const PawShuffleMiniGame: React.FC<PawShuffleMiniGameProps> = ({
           <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
             <div className="bg-[#F2E8CF] rounded-3xl border-4 border-[#A7C957] p-6 sm:p-8 shadow-2xl max-w-xs w-full space-y-3 text-center">
               <Sparkles className="w-9 h-9 mx-auto text-[#D4A373]" />
-              <h3 className="text-lg font-black">Pawsome tracking!</h3>
+              <h3 className="text-lg font-black">{t("Pawsome tracking!")}</h3>
               <p className="text-sm font-bold text-[#386641]/80">
-                {score} treats found • Best streak {Math.max(bestStreak, streak)} 🔥
+                {t("{found} treats found • Best streak {best} 🔥", { found: score, best: Math.max(bestStreak, streak) })}
               </p>
-              <p className="text-xs font-black text-[#BC4749]">+{coins} Treat Coins • +{score * 5 + streak * 3} XP</p>
+              <p className="text-xs font-black text-[#BC4749]">{t("+{coins} Treat Coins • +{xp} XP", { coins, xp: score * 5 + streak * 3 })}</p>
               <button
                 onClick={onClose}
                 className="w-full py-3 rounded-2xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-sm cursor-pointer active:scale-95 transition-transform"
               >
-                Collect Rewards
+                {t("Collect Rewards")}
               </button>
             </div>
           </div>

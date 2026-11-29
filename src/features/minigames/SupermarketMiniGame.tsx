@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { X, ShoppingCart, Trophy, Sparkles, Check } from "lucide-react";
 import { sound } from "../../utils/audio";
 import { logDayEvent } from "../journal/dayJournal";
+import { useT } from "../i18n/I18nContext";
 
 interface SupermarketMiniGameProps {
   dogName: string;
@@ -56,6 +57,7 @@ export const SupermarketMiniGame: React.FC<SupermarketMiniGameProps> = ({
   onClose,
   onGameComplete,
 }) => {
+  const t = useT();
   const [round, setRound] = useState(0);
   const [score, setScore] = useState(0);
   const [phase, setPhase] = useState<Phase>("shopping");
@@ -69,10 +71,10 @@ export const SupermarketMiniGame: React.FC<SupermarketMiniGameProps> = ({
     const correct = areaId === current.areaId;
     if (correct) {
       setScore((s) => s + 1);
-      setFeedback(`✅ ${icon} Got it! Into the cart!`);
+      setFeedback(t("✅ {icon} Got it! Into the cart!", { icon }));
       sound.playSqueak();
     } else {
-      setFeedback(`❌ Oops — that's the ${areaName} aisle!`);
+      setFeedback(t("❌ Oops — that's the {area} aisle!", { area: t(areaName) }));
       sound.playBark("low");
     }
     window.setTimeout(() => {
@@ -112,11 +114,11 @@ export const SupermarketMiniGame: React.FC<SupermarketMiniGameProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#386641]/20 bg-gradient-to-r from-sky-700 to-sky-500 text-white">
           <div>
-            <h3 className="text-base font-black">🛒 Supermarket Dash</h3>
-            <p className="text-[11px] text-white/85 font-medium">Listen to {dogName} & tap the right aisle!</p>
+            <h3 className="text-base font-black">🛒 {t("Supermarket Dash")}</h3>
+            <p className="text-[11px] text-white/85 font-medium">{t("Listen to {dog} & tap the right aisle!", { dog: dogName })}</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-black bg-white/20 rounded-full px-2.5 py-1">Item {Math.min(round + 1, 10)}/10</span>
+            <span className="text-xs font-black bg-white/20 rounded-full px-2.5 py-1">{t("Item {current}/10", { current: Math.min(round + 1, 10) })}</span>
             <span className="text-xs font-black bg-[#A7C957] text-[#386641] rounded-full px-2.5 py-1">✅ {score}</span>
             <button onClick={onClose} className="p-2 rounded-xl hover:bg-white/15 cursor-pointer">
               <X className="w-5 h-5" />
@@ -129,8 +131,8 @@ export const SupermarketMiniGame: React.FC<SupermarketMiniGameProps> = ({
             <>
               {/* {dogName}'s request */}
               <div className="text-center bg-white rounded-2xl border border-sky-200 px-4 py-3 shadow-sm">
-                <div className="text-[11px] font-black uppercase tracking-wider text-sky-700">🐕 {dogName} wants...</div>
-                <div className="text-lg font-black text-[#386641] mt-1">{current.text}</div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-sky-700">🐕 {t("{dog} wants...", { dog: dogName })}</div>
+                <div className="text-lg font-black text-[#386641] mt-1">{t(current.text)}</div>
                 {feedback && (
                   <div className={`text-xs font-black mt-1.5 ${feedback.startsWith("✅") ? "text-emerald-600" : "text-rose-600"}`}>
                     {feedback}
@@ -147,7 +149,7 @@ export const SupermarketMiniGame: React.FC<SupermarketMiniGameProps> = ({
                     className="p-3 rounded-2xl bg-white hover:bg-sky-50 border border-sky-200 shadow-sm flex flex-col items-center gap-1 transition-all cursor-pointer active:scale-95"
                   >
                     <span className="text-3xl">{a.icon}</span>
-                    <span className="text-[11px] font-black text-sky-800">{a.name}</span>
+                    <span className="text-[11px] font-black text-sky-800">{t(a.name)}</span>
                   </button>
                 ))}
               </div>
@@ -159,9 +161,9 @@ export const SupermarketMiniGame: React.FC<SupermarketMiniGameProps> = ({
             <>
               <div className="text-center bg-white rounded-2xl border border-emerald-200 px-4 py-3">
                 <Trophy className="w-8 h-8 mx-auto text-amber-500" />
-                <h4 className="text-base font-black mt-1.5">Great shopping! {score}/10</h4>
+                <h4 className="text-base font-black mt-1.5">{t("Great shopping! {score}/10", { score })}</h4>
                 <p className="text-xs font-bold text-[#386641]/75 mt-1">
-                  Score 5+ unlocked! Choose ONE food to take home — you get <span className="text-[#BC4749]">FIVE</span> of it! 🎁
+                  {t("Score 5+ unlocked! Choose ONE food to take home — you get FIVE of it! 🎁")}
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -173,8 +175,8 @@ export const SupermarketMiniGame: React.FC<SupermarketMiniGameProps> = ({
                   >
                     <span className="text-2xl">{a.icon}</span>
                     <span className="text-left">
-                      <span className="block text-[11px] font-black text-[#386641]">{a.foodName} ×5</span>
-                      <span className="block text-[10px] font-bold text-[#386641]/60">{a.name} aisle</span>
+                      <span className="block text-[11px] font-black text-[#386641]">{t("{food} ×5", { food: t(a.foodName) })}</span>
+                      <span className="block text-[10px] font-bold text-[#386641]/60">{t("{area} aisle", { area: t(a.name) })}</span>
                     </span>
                   </button>
                 ))}
@@ -186,17 +188,25 @@ export const SupermarketMiniGame: React.FC<SupermarketMiniGameProps> = ({
           {phase === "done" && (
             <div className="text-center space-y-3 py-6">
               <Sparkles className="w-10 h-10 mx-auto text-[#A7C957]" />
-              <h4 className="text-base font-black">{chosenFood ? "Groceries packed! 🛍️" : "Better luck next trip! 🛒"}</h4>
+              <h4 className="text-base font-black">{chosenFood ? t("Groceries packed! 🛍️") : t("Better luck next trip! 🛒")}</h4>
               <p className="text-xs font-bold text-[#386641]/75">
                 {chosenFood
-                  ? `You scored ${score}/10 and brought home 5× ${chosenArea?.foodName} ${chosenArea?.icon} — ${dogName} is thrilled!`
-                  : `You scored ${score}/10 — need at least 5 to unlock the food reward. ${dogName} still loved the trip!`}
+                  ? t("You scored {score}/10 and brought home 5× {food} {icon} — {dog} is thrilled!", {
+                      score,
+                      food: t(chosenArea?.foodName ?? ""),
+                      icon: chosenArea?.icon ?? "",
+                      dog: dogName,
+                    })
+                  : t("You scored {score}/10 — need at least 5 to unlock the food reward. {dog} still loved the trip!", {
+                      score,
+                      dog: dogName,
+                    })}
               </p>
               <button
                 onClick={onClose}
                 className="px-6 py-2.5 rounded-2xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-xs shadow cursor-pointer active:scale-95 transition-transform inline-flex items-center gap-1.5"
               >
-                <Check className="w-4 h-4" /> Head Home
+                <Check className="w-4 h-4" /> {t("Head Home")}
               </button>
             </div>
           )}

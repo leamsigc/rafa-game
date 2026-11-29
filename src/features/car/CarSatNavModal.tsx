@@ -1,5 +1,6 @@
 import React from "react";
 import { X, ShoppingCart, Cake, Home, Plane } from "lucide-react";
+import { useT } from "../i18n/I18nContext";
 
 export type CarDestination = "supermarket" | "cakestore" | "airport" | "home";
 
@@ -25,6 +26,7 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
   onPick,
   onCancel,
 }) => {
+  const t = useT();
   const fromCity = from === "city";
 
   return (
@@ -35,18 +37,18 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
           <div className="flex items-center gap-2.5">
             <span className="text-xl">🚗</span>
             <div>
-              <h2 className="font-black text-sm sm:text-base leading-tight">Happy&apos;s Car — Sat Nav</h2>
+              <h2 className="font-black text-sm sm:text-base leading-tight">{t("Happy's Car — Sat Nav")}</h2>
               <p className="text-[10px] sm:text-[11px] text-slate-400 font-bold">
                 {fromCity
-                  ? "Parked in the city… where to next?"
-                  : "The engine is purring… where are we driving?"}
+                  ? t("Parked in the city… where to next?")
+                  : t("The engine is purring… where are we driving?")}
               </p>
             </div>
           </div>
           <button
             onClick={onCancel}
             className="p-2 rounded-xl hover:bg-white/10 text-slate-300 transition-colors cursor-pointer"
-            aria-label="Close sat nav"
+            aria-label={t("Close sat nav")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -68,7 +70,7 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
                 🐾
               </div>
               <p className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-[10px] font-bold text-slate-400 whitespace-nowrap">
-                driver&apos;s seat
+                {t("driver's seat")}
               </p>
             </div>
           </div>
@@ -76,9 +78,9 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
           {/* Sat-nav screen */}
           <div className="rounded-2xl bg-[#0c1a2e] border border-sky-500/40 shadow-[0_0_30px_rgba(56,189,248,0.15)] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-2.5 bg-sky-900/60 border-b border-sky-500/20">
-              <span className="text-[11px] font-black tracking-widest text-sky-300 uppercase">Sat Nav</span>
+              <span className="text-[11px] font-black tracking-widest text-sky-300 uppercase">{t("Sat Nav")}</span>
               <span className="text-[10px] font-bold text-sky-200/70">
-                {fromCity ? "📍 currently in the city" : "📍 this is your house"}
+                {fromCity ? t("📍 currently in the city") : t("📍 this is your house")}
               </span>
             </div>
             {/* Little route strip */}
@@ -88,7 +90,7 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
               <span className="text-sm">🎯</span>
             </div>
             <p className="px-4 pt-3 pb-1 text-[11px] font-black uppercase tracking-wide text-sky-300">
-              Where to?
+              {t("Where to?")}
             </p>
             {/* Stops */}
             <div className="p-3 pt-1.5 space-y-2">
@@ -101,9 +103,9 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
                     <Home className="w-5 h-5 text-amber-300" />
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block font-black text-sm text-amber-100">Home</span>
+                    <span className="block font-black text-sm text-amber-100">{t("Home")}</span>
                     <span className="block text-[11px] text-slate-400 font-bold">
-                      Cruise home through the forest to the park 🌲
+                      {t("Cruise home through the forest to the park 🌲")}
                     </span>
                   </span>
                 </button>
@@ -117,9 +119,9 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
                     <ShoppingCart className="w-5 h-5 text-emerald-300" />
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block font-black text-sm text-emerald-100">Supermarket</span>
+                    <span className="block font-black text-sm text-emerald-100">{t("Supermarket")}</span>
                     <span className="block text-[11px] text-slate-400 font-bold">
-                      Park in the hedge lot by the big market
+                      {t("Park in the hedge lot by the big market")}
                     </span>
                   </span>
                 </button>
@@ -133,9 +135,9 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
                     <Cake className="w-5 h-5 text-pink-300" />
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block font-black text-sm text-pink-100">Cake Store</span>
+                    <span className="block font-black text-sm text-pink-100">{t("Cake Store")}</span>
                     <span className="block text-[11px] text-slate-400 font-bold">
-                      Drive around the pink shop &amp; park right behind it
+                      {t("Drive around the pink shop & park right behind it")}
                     </span>
                   </span>
                 </button>
@@ -149,9 +151,9 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
                     <Plane className="w-5 h-5 text-sky-300" />
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block font-black text-sm text-sky-100">Airport</span>
+                    <span className="block font-black text-sm text-sky-100">{t("Airport")}</span>
                     <span className="block text-[11px] text-slate-400 font-bold">
-                      West past the fountain &amp; park under the big roof
+                      {t("West past the fountain & park under the big roof")}
                     </span>
                   </span>
                 </button>
@@ -164,14 +166,14 @@ export const CarSatNavModal: React.FC<CarSatNavModalProps> = ({
         <div className="px-5 py-3.5 bg-[#0f172a] border-t border-white/10 flex items-center justify-between gap-3">
           <p className="text-[10px] sm:text-[11px] font-bold text-slate-500">
             {fromCity
-              ? "Tip: tap the car anywhere in the city to bring this menu back up 🐾"
-              : "Tip: you can drive back home any time — just tap the car in the city 🐾"}
+              ? t("Tip: tap the car anywhere in the city to bring this menu back up 🐾")
+              : t("Tip: you can drive back home any time — just tap the car in the city 🐾")}
           </p>
           <button
             onClick={onCancel}
             className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 font-black text-[11px] sm:text-xs text-slate-300 cursor-pointer transition-colors shrink-0"
           >
-            Stay parked
+            {t("Stay parked")}
           </button>
         </div>
       </div>

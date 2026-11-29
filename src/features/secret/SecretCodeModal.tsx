@@ -4,6 +4,7 @@ import confetti from "canvas-confetti";
 import { SecretCodeDef } from "./secretCodes";
 import dogAvatar from "../../assets/images/dog_avatar_1788547305164.jpg";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface SecretCodeModalProps {
   code: SecretCodeDef;
@@ -19,6 +20,7 @@ const HAPPY_MEAL_FOODS = ["🍔", "🍟", "🥤", "🍗", "🥪", "🍪"];
  * like a smug little troll. 😏
  */
 export const SecretCodeModal: React.FC<SecretCodeModalProps> = ({ code, dogName, onClose }) => {
+  const t = useT();
   useEffect(() => {
     sound.playRewardFanfare();
     confetti({ particleCount: 120, spread: 90, origin: { y: 0.4 } });
@@ -65,10 +67,10 @@ export const SecretCodeModal: React.FC<SecretCodeModalProps> = ({ code, dogName,
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-[#A7C957]" />
             <h3 className="text-sm font-black tracking-wide">
-              🎉 SECRET CODE UNLOCKED: {code.title}
+              {t("🎉 SECRET CODE UNLOCKED: {title}", { title: t(code.title) })}
             </h3>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-[#2c5234] cursor-pointer">
+          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-[#2c5234] cursor-pointer" aria-label={t("Close")}>
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -97,7 +99,7 @@ export const SecretCodeModal: React.FC<SecretCodeModalProps> = ({ code, dogName,
               <span className="absolute bottom-20 left-[calc(50%+34px)] text-3xl" style={{ animation: "nomPop 1.2s ease-in-out infinite" }}>😏</span>
               <span className="absolute bottom-36 left-[calc(50%-14px)] text-2xl rotate-12">🎉</span>
               {/* NOM NOM speech bubbles */}
-              <span className="absolute bottom-36 left-2 text-xs font-black text-[#BC4749] bg-white rounded-full px-2 py-0.5 border border-[#BC4749]/30" style={{ animation: "nomPop 1.2s ease-in-out infinite" }}>NOM NOM!</span>
+              <span className="absolute bottom-36 left-2 text-xs font-black text-[#BC4749] bg-white rounded-full px-2 py-0.5 border border-[#BC4749]/30" style={{ animation: "nomPop 1.2s ease-in-out infinite" }}>{t("NOM NOM!")}</span>
               {/* Tray with shrinking food */}
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 bg-white/95 rounded-xl px-2 py-1.5 border-2 border-[#386641]/30" style={{ animation: "traySlide 1.4s ease-in-out infinite" }}>
                 {HAPPY_MEAL_FOODS.map((f, i) => (
@@ -126,19 +128,21 @@ export const SecretCodeModal: React.FC<SecretCodeModalProps> = ({ code, dogName,
           <div>
             <p className="text-sm font-bold text-[#386641] leading-relaxed">
               {code.scene === "happyMeal"
-                ? `${dogName} is gobbling a whole Happy Meal like a tiny troll. So smug. So majestic.`
+                ? t("{name} is gobbling a whole Happy Meal like a tiny troll. So smug. So majestic.", { name: dogName })
                 : code.scene === "boneStorm"
-                  ? `A magical storm of bones swirls around ${dogName}!`
-                  : `It's raining treats! ${dogName} is living the dream!`}
+                  ? t("A magical storm of bones swirls around {name}!", { name: dogName })
+                  : t("It's raining treats! {name} is living the dream!", { name: dogName })}
             </p>
-            <p className="text-xs font-bold text-[#BC4749] mt-2">+{code.rewardCoins} Treat Coins • Code added to your collection!</p>
+            <p className="text-xs font-bold text-[#BC4749] mt-2">
+              {t("+{n} Treat Coins • Code added to your collection!", { n: code.rewardCoins })}
+            </p>
           </div>
 
           <button
             onClick={onClose}
             className="w-full py-3 rounded-2xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-sm shadow-md transition-colors cursor-pointer active:scale-95"
           >
-            Epic. 😎
+            {t("Epic. 😎")}
           </button>
         </div>
       </div>

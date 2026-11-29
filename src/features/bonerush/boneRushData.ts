@@ -48,6 +48,17 @@ export interface PupCostume {
   desc: string;
 }
 
+export type JumpAnimationKind = "plain" | "spin" | "backflip" | "twist" | "super";
+
+export interface JumpAnimation {
+  id: string;
+  name: string;
+  icon: string;
+  cost: number;
+  kind: JumpAnimationKind;
+  desc: string;
+}
+
 export const BONE_DESIGNS: BoneDesign[] = [
   { id: "classic_bone", name: "Classic Bone", icon: "🦴", cost: 0, color: 0xf5f0e6, emissive: 0, desc: "The timeless ivory dog bone." },
   { id: "golden_honey", name: "Golden Honey Bone", icon: "🍯", cost: 40, color: 0xf5b942, emissive: 0x7a4a00, desc: "Rich honey-gold with a warm shimmer." },
@@ -75,13 +86,21 @@ export const PUP_COSTUMES: PupCostume[] = [
   { id: "cyber_mech", name: "Cyber Mech Canine", icon: "🤖", cost: 150, body: 0x3c4450, accent: 0x1de9b6, visor: 0x00e5ff, desc: "Chrome plating and a neon LED visor." },
 ];
 
+export const JUMP_ANIMATIONS: JumpAnimation[] = [
+  { id: "plain_jump", name: "Happy Hop", icon: "⬆️", cost: 0, kind: "plain", desc: "A clean, honest jump." },
+  { id: "spin_jump", name: "Tornado Spin", icon: "🌀", cost: 40, kind: "spin", desc: "A full 360° spin on the way up." },
+  { id: "corkscrew_jump", name: "Corkscrew", icon: "✨", cost: 60, kind: "twist", desc: "A flashy twisting leap." },
+  { id: "backflip_jump", name: "Backflip", icon: "🤸", cost: 80, kind: "backflip", desc: "A showstopper backflip over the crates." },
+  { id: "super_jump", name: "Super Leap", icon: "🚀", cost: 120, kind: "super", desc: "Stretch out like a superhero and fly." },
+];
+
 // ---------- Wallet persistence ----------
 
 function defaultSave(): BoneRushSave {
   return {
     bones: STARTER_BONES,
-    unlocked: ["classic_bone", "none", "classic_pup"],
-    equipped: { design: "classic_bone", trail: "none", costume: "classic_pup" },
+    unlocked: ["classic_bone", "none", "classic_pup", "plain_jump"],
+    equipped: { design: "classic_bone", trail: "none", costume: "classic_pup", jump: "plain_jump" },
   };
 }
 
@@ -136,7 +155,7 @@ export function buyItem(id: string, cost: number): boolean {
   return true;
 }
 
-export function equipItem(kind: "design" | "trail" | "costume", id: string) {
+export function equipItem(kind: "design" | "trail" | "costume" | "jump", id: string) {
   save.equipped[kind] = id;
   persist();
 }
@@ -151,4 +170,8 @@ export function getEquippedTrail(): TrailEffect {
 
 export function getEquippedCostume(): PupCostume {
   return PUP_COSTUMES.find((c) => c.id === save.equipped.costume) ?? PUP_COSTUMES[0];
+}
+
+export function getEquippedJump(): JumpAnimation {
+  return JUMP_ANIMATIONS.find((j) => j.id === save.equipped.jump) ?? JUMP_ANIMATIONS[0];
 }

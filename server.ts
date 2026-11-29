@@ -7,6 +7,13 @@ import dotenv from "dotenv";
 import { WebSocketServer, WebSocket } from "ws";
 import { GoogleGenAI, LiveServerMessage, Modality } from "@google/genai";
 import { createServer as createViteServer } from "vite";
+import {
+  gameLang,
+  localizeCanineLine,
+  LANGUAGE_NAME,
+  STORY_ARCS_I18N,
+  type GameLang,
+} from "./serverI18n";
 
 dotenv.config();
 
@@ -45,6 +52,10 @@ function knowsTrick(tricks: Record<string, number> | undefined, trick: string): 
   return trickProficiency(tricks, trick) >= 40;
 }
 
+function includesAny(text: string, needles: string[]): boolean {
+  return needles.some((needle) => text.includes(needle));
+}
+
 function generateCanineDialogue(
   message: string,
   petName: string,
@@ -53,7 +64,8 @@ function generateCanineDialogue(
   happiness: number,
   breed: string,
   tricks?: Record<string, number>,
-  emotion?: string
+  emotion?: string,
+  language: GameLang = "en"
 ): { reply: string; detectedAction: string | null } {
   const lower = message.toLowerCase();
   let reply = "";
@@ -68,60 +80,60 @@ function generateCanineDialogue(
           ? ` *Looks up at you with big hopeful eyes.*`
           : "";
 
-  if (lower.includes("stay")) {
+  if (includesAny(lower, ["stay", "bleib", "quiet", "reste"])) {
     if (knowsTrick(tricks, "stay")) {
       reply = `*Freezes like a statue, eyes locked on you, tail sweeping slowly* Staying... staying... I'm so good at this! Treat please?`;
       action = "stay";
     } else {
       reply = `*Tries to stay still but wiggles after two seconds and bounces over to you* Oops! I don't know "stay" yet — train me in the Training menu and I'll learn it!`;
     }
-  } else if (lower.includes("sit")) {
+  } else if (includesAny(lower, ["sit", "sitz", "sient", "assois", "assied", "assis"])) {
     if (knowsTrick(tricks, "sit")) {
       reply = `*Sits down promptly on the grass, looking up at you with attentive shining eyes* Woof! Look, I'm sitting like the best pup! Do I get a yummy treat now?`;
       action = "sit";
     } else {
       reply = `*Plops down sideways instead of sitting, tongue lolling out* Was that... close? Teach me "sit" in the Training menu and I'll nail it next time!`;
     }
-  } else if (lower.includes("fetch") || lower.includes("ball") || lower.includes("throw") || lower.includes("play")) {
+  } else if (includesAny(lower, ["fetch", "ball", "throw", "play", "spiel", "hol", "werf", "pelota", "jueg", "lance", "joue", "rapporte"])) {
     if (knowsTrick(tricks, "fetch")) {
       reply = `*Eyes widen at the magic word, ears perked high* BALL?! Did you say play?! *Bounces on front paws* Throw it, throw it, I'm ready to zoom!`;
       action = "fetch";
     } else {
       reply = `*Chases the ball, then gets distracted by a butterfly and forgets to bring it back* Hehe... oops! Train "fetch" with me and I'll deliver it straight to your feet!`;
     }
-  } else if (lower.includes("dance")) {
+  } else if (includesAny(lower, ["dance", "tanz", "bail", "danse"])) {
     reply = `*Stands up tall on hind legs and does a happy tap-dance* Look at my fancy paws go! Tap-tap-tap, best friends forever!`;
     action = "dance";
-  } else if (lower.includes("backflip") || lower.includes("flip")) {
+  } else if (includesAny(lower, ["backflip", "flip", "salto", "mortal", "salo"])) {
     reply = `*Crouches low, wiggles hips, and leaps into the air with an acrobatic backflip* TA-DA! Did you see that airtime?! Woof!`;
     action = "backflip";
-  } else if (lower.includes("cuddle") || lower.includes("hug") || lower.includes("snuggle")) {
+  } else if (includesAny(lower, ["cuddle", "hug", "snuggle", "kuschel", "umarm", "abrazo", "mimo", "câlin", "calin", "câline"])) {
     reply = `*Melts into your side and rests head gently on your lap* Aww, cuddles with you are my absolute favorite thing in the universe. *gentle contented sigh*`;
     action = "cuddle";
-  } else if (lower.includes("zoom") || lower.includes("run") || lower.includes("fast")) {
+  } else if (includesAny(lower, ["zoom", "run", "fast", "renn", "lauf", "corre", "corr", "cour", "vite"])) {
     reply = `*Tucks tail and zooms across the park in dizzying high-speed loops* ZOOMIES! I've got the need for speed, human! Catch me if you can!`;
     action = "zoomies";
-  } else if (lower.includes("howl") || lower.includes("sing") || lower.includes("awoo")) {
+  } else if (includesAny(lower, ["howl", "sing", "awoo", "heul", "aull", "chante"])) {
     reply = `*Lifts snout toward the sky and sings with all my heart* AWOOOOOOOOO! That's my song of love for you!`;
     action = "howl";
-  } else if (lower.includes("roll") || lower.includes("belly")) {
+  } else if (includesAny(lower, ["roll", "belly", "bauch", "rueda", "barriga", "roule", "ventre"])) {
     reply = `*Flops onto back with paws in the air, tail swishing against the grass* Woof woof! Belly rubs are pure heaven! Don't stop!`;
     action = "roll";
-  } else if (lower.includes("paw") || lower.includes("shake") || lower.includes("handshake")) {
+  } else if (includesAny(lower, ["paw", "shake", "handshake", "pfote", "pata", "patte"])) {
     reply = `*Raises front right paw high with a big puppy smile* Here's my paw, partner! Best friends shake on it!`;
     action = "handshake";
-  } else if (lower.includes("good boy") || lower.includes("good dog") || lower.includes("love you") || lower.includes("best dog")) {
+  } else if (includesAny(lower, ["good boy", "good dog", "love you", "best dog", "braver", "liebe dich", "te quiero", "buen chico", "bon chien", "je t'aime", "je taime"])) {
     reply = `*Tail wags at supersonic speed and nuzzles against your hand* Awooo! I love you so much! You are the greatest human in the whole world!`;
     action = "cuddle";
-  } else if (lower.includes("treat") || lower.includes("eat") || lower.includes("food") || lower.includes("hungry") || hunger > 60) {
+  } else if (includesAny(lower, ["treat", "eat", "food", "hungry", "lecker", "futter", "essen", "premio", "comida", "hambre", "friandise", "manger", "faim"]) || hunger > 60) {
     reply = `*Licks lips eagerly and lets out an expectant squeak* Yesss, treats! A crunchy biscuit or steak bite would make my whole day!`;
-  } else if (lower.includes("sleep") || lower.includes("tired") || lower.includes("bed") || energy < 30) {
+  } else if (includesAny(lower, ["sleep", "tired", "bed", "schlaf", "müd", "bett", "duerm", "cansad", "cama", "dors", "fatigu", "lit"]) || energy < 30) {
     reply = `*Yawns widely showing pink tongue, then curls up like a furry donut* Woof... my paws are sleepy, but a cozy snooze right next to you sounds perfect.`;
     action = "rest";
-  } else if (lower.includes("spin") || lower.includes("trick")) {
+  } else if (includesAny(lower, ["spin", "trick", "dreh", "truco", "tour"])) {
     reply = `*Spins around chasing own tail in a swift playful circle* Look at me go! *pants happily* Pretty smooth moves, right?`;
     action = "spin";
-  } else if (lower.includes("bark") || lower.includes("speak")) {
+  } else if (includesAny(lower, ["bark", "speak", "bell", "ladr", "aboi"])) {
     reply = `*Barks happily with an upbeat woof and an energetic tail thump* WOOF! That was my happy bark for you!`;
     action = "bark";
   } else {
@@ -136,7 +148,7 @@ function generateCanineDialogue(
 
   const actionTag = action ? ` [ACTION:${action.toUpperCase()}]` : "";
   return {
-    reply: reply + emotionQuip + actionTag,
+    reply: localizeCanineLine(reply, language) + localizeCanineLine(emotionQuip, language) + actionTag,
     detectedAction: action || null,
   };
 }
@@ -156,12 +168,13 @@ app.post("/api/pet/chat", async (req, res) => {
   const currentAction = petState?.action || "idle";
   const tricks: Record<string, number> | undefined = petState?.trickProgress;
   const emotion: string | undefined = petState?.emotion;
+  const language = gameLang(req.body?.language);
 
   const ai = getAIClient();
 
   if (!ai) {
     // Return robust dialogue immediately if no Gemini key
-    const fallback = generateCanineDialogue(message, petName, energy, hunger, happiness, breed, tricks, emotion);
+    const fallback = generateCanineDialogue(message, petName, energy, hunger, happiness, breed, tricks, emotion, language);
     return res.json({
       reply: fallback.reply,
       detectedAction: fallback.detectedAction,
@@ -202,10 +215,15 @@ Rules for your speech:
    [ACTION:ZOOMIES] -> burst into rapid playful park sprints
    [ACTION:HOWL] -> lift snout to sing a melodious awoo
    [ACTION:HANDSHAKE] -> raise a friendly paw for a shake
+   [ACTION:WAVE] -> wave a front paw hello
+   [ACTION:BEG] -> sit up and beg hopefully for treats
+   [ACTION:PLAYDEAD] -> flop onto your side and play dead
+   [ACTION:YAWN] -> stretch and let out a big sleepy yawn
 4. If the owner expresses affection ("good boy", "I love you", "you are the best"), shower them with adoration, tail wags, and joy!
 5. If energy is low (<30%), gently mention feeling a bit tuckered out or wanting a quick nap or snack.
 6. COMMANDS you truly know (proficiency 40+): perform them proudly with the matching [ACTION:...] tag (sit -> [ACTION:SIT], stay -> [ACTION:STAY], fetch -> [ACTION:FETCH]). For commands below 40%, do NOT emit the action tag — instead attempt it clumsily in the fiction (*tries to stay but wiggles...*) and cheerfully ask the owner to train that trick with you in the Training menu.
-7. If the owner asks how you feel, describe your current emotion above honestly through body language and words.`;
+7. If the owner asks how you feel, describe your current emotion above honestly through body language and words.
+8. LANGUAGE: Always write your spoken words in ${LANGUAGE_NAME[language]}. Keep the [ACTION:...] tags unchanged in English.`;
 
   // Holiday Easter egg: the dog celebrates the season in chat
   // (e.g. "trick or treat!" on Halloween, Santa hat on Christmas...)
@@ -251,7 +269,7 @@ Rules for your speech:
 
       let detectedAction = null;
       const actionMatch = replyText.match(
-        /\[ACTION:(SIT|STAY|BARK|FETCH|ROLL|SPIN|REST|DANCE|BACKFLIP|CUDDLE|ZOOMIES|HOWL|HANDSHAKE)\]/i
+        /\[ACTION:(SIT|STAY|BARK|FETCH|ROLL|SPIN|REST|DANCE|BACKFLIP|CUDDLE|ZOOMIES|HOWL|HANDSHAKE|WAVE|BEG|PLAYDEAD|YAWN)\]/i
       );
       if (actionMatch) {
         detectedAction = actionMatch[1].toLowerCase();
@@ -270,7 +288,7 @@ Rules for your speech:
 
   // If all models failed (e.g., quota exceeded / resource_exhausted), gracefully fall back
   console.log("All Gemini models exhausted or quota reached. Seamlessly using canine dialogue fallback.");
-  const fallback = generateCanineDialogue(message, petName, energy, hunger, happiness, breed, tricks, emotion);
+  const fallback = generateCanineDialogue(message, petName, energy, hunger, happiness, breed, tricks, emotion, language);
   return res.json({
     reply: fallback.reply,
     detectedAction: fallback.detectedAction,
@@ -285,6 +303,7 @@ app.post("/api/pet/tts", async (req, res) => {
     if (!text || typeof text !== "string") {
       return res.status(400).json({ error: "Text is required" });
     }
+    const language = gameLang(req.body?.language);
 
     // Strip stage directions in asterisks for clean speech
     const cleanSpeech = text
@@ -306,7 +325,7 @@ app.post("/api/pet/tts", async (req, res) => {
         model: "gemini-2.5-flash",
         // Friendly male dog trying to speak: warm, slightly gravelly, playful,
         // happy bark woven in — "barking, nice male dog voice".
-        contents: [{ parts: [{ text: `Say like a friendly male dog trying to speak human words — warm, slightly gravelly and playful, with a happy bark at the start: ${cleanSpeech}` }] }],
+        contents: [{ parts: [{ text: `Say like a friendly male dog trying to speak human words — warm, slightly gravelly and playful, with a happy bark at the start. Speak the words in ${LANGUAGE_NAME[language]}: ${cleanSpeech}` }] }],
         config: {
           responseModalities: [Modality.AUDIO],
           speechConfig: {
@@ -344,6 +363,7 @@ app.get("/api/health", (_req, res) => {
 app.post("/api/pet/journal", async (req, res) => {
   try {
     const { petState, journal, holiday } = req.body;
+    const language = gameLang(req.body?.language);
     const name = petState?.name || "Happy";
     const breed = petState?.breed || "golden";
     const level = petState?.level ?? 1;
@@ -376,7 +396,7 @@ Write the dog's end-of-day journal recap.`,
           config: {
             systemInstruction: `You are ${name}, a loving ${breed} dog (level ${level}) writing your end-of-day Voice Journal for your beloved owner.
 Summarize the day warmly from the dog's first-person perspective: mention the concrete things you did together (feeds, fetches, mini-games, training, photos, car rides...), celebrate one highlight, and say goodnight.
-Rules: 3 to 5 sentences, warm and cozy, sprinkle ONE short *stage action* in asterisks, and include a happy "woof" or "awoo". No action tags.`,
+Rules: 3 to 5 sentences, warm and cozy, sprinkle ONE short *stage action* in asterisks, and include a happy "woof" or "awoo". No action tags. Write the recap in ${LANGUAGE_NAME[language]}.`,
             temperature: 0.8,
           },
         });
@@ -388,6 +408,19 @@ Rules: 3 to 5 sentences, warm and cozy, sprinkle ONE short *stage action* in ast
 
     if (!recap) {
       // Local fallback recap: template-based, still personal
+      if (language !== "en") {
+        const favorite = notable[0] ? notable[0] : "";
+        const localized: Record<Exclude<GameLang, "en">, string> = {
+          de: `*streckt sich und rollt sich neben dir zusammen* Wuff... was für ein Tag, bester Freund! Wir haben zusammen gespielt, gekuschelt und viel erlebt.${favorite ? ` Mein Lieblingsteil? ${favorite}! ` : " "}Ich bin ein Glückspilz. Gute Nacht — awoo! 🌙`,
+          es: `*se estira y se acurruca a tu lado* Guau... qué día, mejor amigo. Hemos jugado, nos hemos abrazado y vivido muchas cosas.${favorite ? ` ¿Mi parte favorita? ¡${favorite}! ` : " "}Soy un perrito con suerte. Buenas noches — ¡awoo! 🌙`,
+          fr: `*s'étire et se blottit contre toi* Wouf... quelle journée, meilleur ami ! On a joué, fait des câlins et vécu plein de choses.${favorite ? ` Mon moment préféré ? ${favorite} ! ` : " "}Je suis un chien chanceux. Bonne nuit — awoo ! 🌙`,
+        };
+        recap = localized[language];
+        if (holiday && holiday !== "none") {
+          const h: Record<string, string> = { de: "Schöne Feiertage", es: "Felices fiestas", fr: "Joyeuses fêtes" };
+          recap += ` (${h[language]})`;
+        }
+      } else {
       const bits: string[] = [];
       if (counts.feeds) bits.push(`I got ${counts.feeds} yummy treat${counts.feeds > 1 ? "s" : ""}`);
       if (counts.fetches) bits.push(`we played ${counts.fetches} rounds of fetch`);
@@ -400,6 +433,7 @@ Rules: 3 to 5 sentences, warm and cozy, sprinkle ONE short *stage action* in ast
       const done = bits.length ? bits.join(", ") : "we just relaxed and enjoyed each other's company";
       recap = `*stretches and curls up beside you* Woof... what a day, best friend! Today ${done}. ${notable[0] ? `My favorite part? ${notable[0]}! ` : ""}I'm one lucky pup. Goodnight — awoo! 🌙`;
       if (holiday && holiday !== "none") recap += ` (And happy ${holiday}!)`;
+      }
     }
 
     return res.json({ recap, mode: ai ? "gemini" : "local_engine" });
@@ -629,6 +663,29 @@ function setupMultiplayerServer() {
             entry.member.profile = sanitizeProfile(msg.profile);
             mpBroadcast(room, { type: "member_updated", id: client.memberId, profile: entry.member.profile, snapshot: roomSnapshot(room) });
           }
+
+        } else if (msg.type === "custom") {
+          // Race-car invites and shared track votes. Delivered to one member,
+          // or to the whole room when `to` is "*".
+          const client = mpClients.get(ws);
+          const room = client ? mpRooms.get(client.roomCode) : null;
+          if (!room || !client) return;
+          const kind = String(msg.kind || "");
+          const allowed = ["race_invite", "race_invite_response", "race_track_vote"];
+          if (!allowed.includes(kind)) return;
+          const payload = {
+            dogName: String(msg.payload?.dogName || "").slice(0, 60),
+            message: String(msg.payload?.message || "").slice(0, 240),
+            trackId: typeof msg.payload?.trackId === "string" ? msg.payload.trackId.slice(0, 40) : undefined,
+            accepted: !!msg.payload?.accepted,
+          };
+          const frame = JSON.stringify({ type: "custom", from: client.memberId, kind, payload });
+          if (msg.to === "*") {
+            mpBroadcast(room, { type: "custom", from: client.memberId, kind, payload }, client.memberId);
+          } else {
+            const target = room.members.get(String(msg.to || ""));
+            if (target && target.ws.readyState === 1) target.ws.send(frame);
+          }
         }
       } catch (e) {
         console.error("Multiplayer message error:", e);
@@ -685,18 +742,26 @@ const STORY_ARCS: string[][] = [
   ],
 ];
 
-function localStory(name: string, maxPages: number) {
-  const arc = STORY_ARCS[Math.floor(Math.random() * STORY_ARCS.length)];
+function localStory(name: string, maxPages: number, language: GameLang = "en") {
+  const arcs = language === "en" ? STORY_ARCS : STORY_ARCS_I18N[language];
+  const arc = arcs[Math.floor(Math.random() * arcs.length)];
   const pages = arc.slice(0, maxPages).map((text, i) => ({
-    text: text.replace(/\ba dog\b/i, name),
+    text: text.replace(/\ba dog\b/i, name).replace(/\{name\}/g, name),
     scene: STORY_SCENES[i % STORY_SCENES.length],
   }));
-  return { title: `${name} and the Quiet Evening`, pages };
+  const titles: Record<GameLang, string> = {
+    en: `${name} and the Quiet Evening`,
+    de: `${name} und der stille Abend`,
+    es: `${name} y la tarde tranquila`,
+    fr: `${name} et le soir tranquille`,
+  };
+  return { title: titles[language], pages };
 }
 
 app.post("/api/pet/story", async (req, res) => {
   try {
     const { dogName, maxPages } = req.body || {};
+    const language = gameLang(req.body?.language);
     const name = (typeof dogName === "string" && dogName.trim()) || "Happy";
     const cap = Math.max(
       1,
@@ -718,7 +783,8 @@ Rules:
 - Each "text" is ONE or TWO short sentences, plain prose, suitable for a large-print picture book. No asterisks, no stage directions, no emoji.
 - Each "scene" must be one of: ${STORY_SCENES.join(", ")}.
 - The story should be cosy and hopeful, and end gently.
-- Warm, simple language a child would love.`,
+- Warm, simple language a child would love.
+- Write the story in ${LANGUAGE_NAME[language]}.`,
             temperature: 0.9,
             responseMimeType: "application/json",
           },
@@ -749,7 +815,7 @@ Rules:
       }
     }
 
-    return res.json({ ...localStory(name, cap), mode: ai ? "local_fallback" : "local_engine" });
+    return res.json({ ...localStory(name, cap, language), mode: ai ? "local_fallback" : "local_engine" });
   } catch (error: any) {
     console.error("Story endpoint error:", error);
     return res.json(localStory("Happy", MAX_STORY_PAGES));

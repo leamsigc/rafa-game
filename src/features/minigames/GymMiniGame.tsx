@@ -4,6 +4,7 @@ import confetti from "canvas-confetti";
 import { DogAction } from "../../types/pet";
 import { sound } from "../../utils/audio";
 import { logDayEvent } from "../journal/dayJournal";
+import { useT } from "../i18n/I18nContext";
 
 interface GymMiniGameProps {
   dogName: string;
@@ -57,6 +58,7 @@ const TRAINING_SECONDS = 5;
  * pocket +100 XP and +10 Doggy Coins.
  */
 export const GymMiniGame: React.FC<GymMiniGameProps> = ({ dogName, onClose, onDogAction, onComplete }) => {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>("intro");
   const [skill, setSkill] = useState<TrainingSkill | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(TRAINING_SECONDS);
@@ -128,7 +130,7 @@ export const GymMiniGame: React.FC<GymMiniGameProps> = ({ dogName, onClose, onDo
         <span className="absolute -left-6 top-2 text-3xl">💪</span>
         <span className="absolute -right-6 top-2 text-3xl scale-x-[-1]">💪</span>
       </div>
-      <span className="text-[10px] font-black text-amber-800 mt-1">MAX · Gym Coach</span>
+      <span className="text-[10px] font-black text-amber-800 mt-1">{t("MAX · Gym Coach")}</span>
     </div>
   );
 
@@ -145,8 +147,8 @@ export const GymMiniGame: React.FC<GymMiniGameProps> = ({ dogName, onClose, onDo
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#386641]/20 bg-gradient-to-r from-orange-600 to-amber-500 text-white">
           <div>
-            <h3 className="text-base font-black">🏋️ The Doggy Gym</h3>
-            <p className="text-[11px] text-white/85 font-medium">Train with MAX — the strongest good boy in the city!</p>
+            <h3 className="text-base font-black">🏋️ {t("The Doggy Gym")}</h3>
+            <p className="text-[11px] text-white/85 font-medium">{t("Train with MAX — the strongest good boy in the city!")}</p>
           </div>
           <button onClick={onClose} className="p-2 rounded-xl hover:bg-white/15 cursor-pointer">
             <X className="w-5 h-5" />
@@ -159,7 +161,7 @@ export const GymMiniGame: React.FC<GymMiniGameProps> = ({ dogName, onClose, onDo
             <div className="flex flex-col items-center gap-4">
               <CoachDog />
               <SpeechBubble>
-                {phase === "intro" ? "You want to train your muscles?" : "Pick your training, champ!"}
+                {phase === "intro" ? t("You want to train your muscles?") : t("Pick your training, champ!")}
               </SpeechBubble>
 
               {/* The three training options */}
@@ -171,7 +173,7 @@ export const GymMiniGame: React.FC<GymMiniGameProps> = ({ dogName, onClose, onDo
                     className="p-3 rounded-2xl bg-white hover:bg-orange-50 border-2 border-orange-200 shadow-sm flex flex-col items-center gap-1.5 transition-all cursor-pointer active:scale-95"
                   >
                     <span className="text-3xl">{s.icon}</span>
-                    <span className="text-[11px] font-black text-center leading-tight text-orange-900">{s.name}</span>
+                    <span className="text-[11px] font-black text-center leading-tight text-orange-900">{t(s.name)}</span>
                   </button>
                 ))}
               </div>
@@ -180,7 +182,7 @@ export const GymMiniGame: React.FC<GymMiniGameProps> = ({ dogName, onClose, onDo
                   onClick={() => setPhase("choose")}
                   className="px-6 py-2.5 rounded-2xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-xs shadow cursor-pointer active:scale-95 transition-transform flex items-center gap-1.5"
                 >
-                  <Dumbbell className="w-4 h-4" /> Yes, let's train!
+                  <Dumbbell className="w-4 h-4" /> {t("Yes, let's train!")}
                 </button>
               )}
             </div>
@@ -197,14 +199,14 @@ export const GymMiniGame: React.FC<GymMiniGameProps> = ({ dogName, onClose, onDo
                 />
               </div>
               <div className="text-center text-xs font-black text-orange-800">
-                Training {skill.name}... {secondsLeft}s
+                {t("Training {skill}... {time}s", { skill: t(skill.name), time: secondsLeft })}
               </div>
 
               {/* Coach gives advice next to your dog doing the exercise */}
               <div className="flex items-end justify-center gap-4 sm:gap-8 py-2">
                 <div className="flex flex-col items-center gap-2">
                   <CoachDog small />
-                  <SpeechBubble>{skill.advice[adviceIdx]}</SpeechBubble>
+                  <SpeechBubble>{t(skill.advice[adviceIdx])}</SpeechBubble>
                 </div>
                 <div className="flex flex-col items-center gap-2">
                   {/* Your dog doing the move (mirrored by the real 3D dog!) */}
@@ -229,21 +231,21 @@ export const GymMiniGame: React.FC<GymMiniGameProps> = ({ dogName, onClose, onDo
           {phase === "done" && skill && (
             <div className="text-center space-y-4 py-3">
               <div className="text-5xl">🏆💪</div>
-              <h4 className="text-base font-black">Great training session!</h4>
+              <h4 className="text-base font-black">{t("Great training session!")}</h4>
               <p className="text-xs font-bold text-[#386641]/75">
-                Max is proud of you — {dogName} crushed the {skill.name.toLowerCase()}!
+                {t("Max is proud of you — {dog} crushed the {skill}!", { dog: dogName, skill: t(skill.name) })}
               </p>
               <div className="flex items-center justify-center gap-2 text-sm font-black">
                 <span className="bg-[#A7C957]/40 rounded-full px-3 py-1.5 flex items-center gap-1">
                   <Sparkles className="w-4 h-4 text-[#6A994E]" /> +100 XP
                 </span>
-                <span className="bg-amber-100 rounded-full px-3 py-1.5 border border-amber-300">🪙 +10 Doggy Coins</span>
+                <span className="bg-amber-100 rounded-full px-3 py-1.5 border border-amber-300">{t("🪙 +10 Doggy Coins")}</span>
               </div>
               <button
                 onClick={onClose}
                 className="px-6 py-2.5 rounded-2xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-black text-xs shadow cursor-pointer active:scale-95 transition-transform"
               >
-                Leave the Gym
+                {t("Leave the Gym")}
               </button>
             </div>
           )}

@@ -18,6 +18,7 @@ import {
 import { CookingModal, COOK_TIME_SECONDS, formatCookCountdown } from "./features/cooking/CookingModal";
 import { SoupReadyModal } from "./features/cooking/SoupReadyModal";
 import { MemoryAlbumModal } from "./features/album/MemoryAlbumModal";
+import { HappyCollectionModal } from "./features/collection/HappyCollectionModal";
 import { ALL_INGREDIENTS, ALL_RECIPES, DEFAULT_INGREDIENTS } from "./features/cooking/ingredientsData";
 import { CookingJob, MemoryPhoto } from "./types/pet";
 import { deriveEmotion, getEmotionMeta } from "./features/emotions/emotion";
@@ -38,10 +39,15 @@ import { PawShuffleMiniGame } from "./features/minigames/PawShuffleMiniGame";
 import { BackyardDiggerMiniGame } from "./features/minigames/BackyardDiggerMiniGame";
 import { SupermarketMiniGame } from "./features/minigames/SupermarketMiniGame";
 import { GymMiniGame } from "./features/minigames/GymMiniGame";
+import { TrickRecallMiniGame } from "./features/minigames/TrickRecallMiniGame";
+import { TugOfWarMiniGame } from "./features/minigames/TugOfWarMiniGame";
+import { GardenMatchMiniGame } from "./features/minigames/GardenMatchMiniGame";
 import { PetCustomizerModal } from "./features/hud/PetCustomizerModal";
 import { SettingsModal } from "./features/hud/SettingsModal";
 import { SkillTreeModal } from "./features/skills/SkillTreeModal";
 import { HouseShopModal } from "./features/shop/HouseShopModal";
+import { PlaygroundShopModal } from "./features/shop/PlaygroundShopModal";
+import { getPlaygroundItem, type PlaygroundItemId } from "./features/dog3d/playgroundModels";
 import { ToolShopModal } from "./features/tools/ToolShopModal";
 import { getClothingItem } from "./features/clothing/clothingData";
 import { SleepOverlay } from "./features/hud/SleepOverlay";
@@ -58,18 +64,31 @@ import { getAccount, linkAccount, saveAccount } from "./features/account/Account
 import { getCurrentHoliday, holidayBlurb } from "./features/seasonal/holidays";
 import { HalloweenTrickOrTreat } from "./features/seasonal/HalloweenTrickOrTreat";
 import { HalloweenCandyUnpack, type CandyLine } from "./features/seasonal/HalloweenCandyUnpack";
+import {
+  registerCampfireActivity,
+  getCampfireState,
+  campfireHeat,
+  CAMPFIRE_FIRST_LIGHT_LINE,
+} from "./features/campfire/campfireData";
+import {
+  getChristmasTableState,
+  lightChristmasTorch,
+} from "./features/seasonal/christmasTableData";
 import { NoticeBoardModal } from "./features/missions/NoticeBoardModal";
 import { DailyMissionsModal } from "./features/missions/DailyMissionsModal";
-import { DailyMissionsHud } from "./features/missions/DailyMissionsHud";
 import { type MissionDef } from "./features/missions/dailyMissions";
 import { BirthdaySalonModal } from "./features/birthday/BirthdaySalonModal";
 import { TutorialModal } from "./features/city/TutorialModal";
 import { getLevelInfo, levelFromXp, MAX_LEVEL } from "./features/leveling/leveling";
-import { MultiplayerManager } from "./features/multiplayer/MultiplayerManager";
+import { MultiplayerManager, type MpStage } from "./features/multiplayer/MultiplayerManager";
+import { MultiplayerClient, type MpSnapshot, type RaceInvitePayload } from "./features/multiplayer/mpClient";
 import { AVAILABLE_TREATS } from "./features/treats/treatsData";
 import { CafeMenuModal, type CafeItemDef } from "./features/cafe/CafeMenuModal";
 import { CafeServiceCutscene } from "./features/cafe/CafeServiceCutscene";
 import { CarSatNavModal, CarDestination } from "./features/car/CarSatNavModal";
+import { AirportAdventure } from "./features/airport/AirportAdventure";
+import type { AdventurePhase } from "./features/airport/types";
+import { RacingTicketModal, TICKET_PRICE } from "./features/airport/RacingTicketModal";
 import {
   BirthdayDate,
   isBirthdayToday,
@@ -77,13 +96,21 @@ import {
   saveBirthday,
   formatBirthday,
 } from "./features/birthday/birthdayData";
-import { logDayEvent, bumpLifetime, getLifetime } from "./features/journal/dayJournal";
+import { logDayEvent, bumpLifetime, getLifetime, getToday } from "./features/journal/dayJournal";
 import { ACHIEVEMENTS, evaluateAchievements } from "./features/achievements/achievementsData";
 import { evaluateBadges, getBadge, BADGE_COIN_REWARD, BADGE_CASE } from "./features/achievements/badgeCaseData";
 import { getBoneBalance } from "./features/bonerush/boneRushData";
 import { MainMenu } from "./features/menu/MainMenu";
+import { DungeonAdventure } from "./features/dungeons/DungeonAdventure";
+import { AdventCalendarModal } from "./features/seasonal/AdventCalendarModal";
+import { readAdvent, type AdventReward } from "./features/seasonal/adventData";
+import { FlagQuestionModal } from "./features/city/FlagQuestionModal";
+import { HappyNewsModal } from "./features/news/HappyNewsModal";
+import { CampfireStatusModal } from "./features/campfire/CampfireStatusModal";
 import { LanguagePicker } from "./features/i18n/LanguagePicker";
 import { loadLanguage, saveLanguage, translate, type LanguageId } from "./features/i18n/i18n";
+import { translateText } from "./features/i18n/localeRegistry";
+import { I18nProvider } from "./features/i18n/I18nContext";
 import {
   clampHealth,
   getIllness,
@@ -230,11 +257,14 @@ const DEFAULT_STATS: PetStats = {
   },
   ownedAccessories: ["bowtie"],
   equippedAccessory: "bowtie",
+  ownedOutfits: [],
+  equippedOutfit: undefined,
   houseToy: "bone",
   unlockedBedStyles: ["classic"],
   currentBedStyle: "classic",
   ingredientsInventory: { ...DEFAULT_INGREDIENTS },
   ownedTools: [] as string[],
+  ownedPlayground: [] as string[],
 };
 
 export default function App() {
@@ -256,6 +286,8 @@ export default function App() {
             bedColors: parsed.bedColors || DEFAULT_STATS.bedColors,
             ownedAccessories: parsed.ownedAccessories || DEFAULT_STATS.ownedAccessories,
             equippedAccessory: parsed.equippedAccessory ?? DEFAULT_STATS.equippedAccessory,
+            ownedOutfits: parsed.ownedOutfits || [],
+            equippedOutfit: parsed.equippedOutfit ?? undefined,
             houseToy: parsed.houseToy || DEFAULT_STATS.houseToy,
             lastInteractionAt: parsed.lastInteractionAt ?? Date.now(),
             trickProgress: parsed.trickProgress || {},
@@ -263,6 +295,7 @@ export default function App() {
             illness: parsed.illness ?? null,
             medicines: parsed.medicines || {},
             ownedTools: parsed.ownedTools || [],
+            ownedPlayground: parsed.ownedPlayground || [],
             ingredientsInventory: {
               ...DEFAULT_INGREDIENTS,
               ...(parsed.ingredientsInventory || {}),
@@ -367,6 +400,7 @@ export default function App() {
     }
   });
   const [showAlbum, setShowAlbum] = useState<boolean>(false);
+  const [showHappyCollection, setShowHappyCollection] = useState<boolean>(false);
   // The car's dashboard sat-nav: appears after Happy walks to the car and
   // offers the two stops in the city (Supermarket lot / behind the Cake Store)
   const [showSatNav, setShowSatNav] = useState<boolean>(false);
@@ -377,10 +411,26 @@ export default function App() {
   // for now — no lobby server is required to browse it.
   const [showMultiplayerMenu, setShowMultiplayerMenu] = useState<boolean>(false);
   const [mpMenuError, setMpMenuError] = useState<string | null>(null);
+  // Live multiplayer group (the little path machine used to be design-only).
+  const mpClientRef = useRef<MultiplayerClient | null>(null);
+  const [mpStage, setMpStage] = useState<MpStage>("menu");
+  const [mpSnapshot, setMpSnapshot] = useState<MpSnapshot | null>(null);
+  const [mpYouId, setMpYouId] = useState<string | null>(null);
+  const [mpSearchingCode, setMpSearchingCode] = useState<string | null>(null);
+  const [mpShowMembers, setMpShowMembers] = useState(false);
+  const [mpShowScoreboard, setMpShowScoreboard] = useState(false);
+  // Incoming race-car invitation from a friend in the group.
+  const [raceInvite, setRaceInvite] = useState<{ from: string; payload: RaceInvitePayload } | null>(null);
+  const [mpRaceVote, setMpRaceVote] = useState<{ from: string; trackId: string } | null>(null);
   // Live multiplayer group size → drives how many convoy cars are parked in
   // the park. 0 = solo (no convoy). Wired to a preview from the group menu
   // until the host server is online.
   const [mpGroupSize, setMpGroupSize] = useState<number>(0);
+  // Airport → Racing Car Island story. null = closed, otherwise the entry phase.
+  const [airportAdventure, setAirportAdventure] = useState<AdventurePhase | null>(null);
+  const [showRacingTickets, setShowRacingTickets] = useState(false);
+  // Green Yes / green No confirmation when the player picks "Airport" on the sat-nav.
+  const [showAirportConfirm, setShowAirportConfirm] = useState(false);
   // Café order menu (bottom sheet) + where Happy is sitting
   const [showCafeMenu, setShowCafeMenu] = useState<boolean>(false);
   // Café "dog service" cutscene: while set, the 3D server-dog POV plays out.
@@ -418,6 +468,8 @@ export default function App() {
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [showShopModal, setShowShopModal] = useState<boolean>(false);
   const [showToolShop, setShowToolShop] = useState<boolean>(false);
+  const [showPlaygroundShop, setShowPlaygroundShop] = useState<boolean>(false);
+  const [playgroundShopItem, setPlaygroundShopItem] = useState<PlaygroundItemId>("swing");
   const [isSleeping, setIsSleeping] = useState<boolean>(false);
   const isSleepingRef = useRef<boolean>(false);
   isSleepingRef.current = isSleeping;
@@ -445,11 +497,25 @@ export default function App() {
   const [showTabletopMenu, setShowTabletopMenu] = useState<boolean>(false);
   const [tabletopGame, setTabletopGame] = useState<TabletopGameId | null>(null);
   const [showWardrobe, setShowWardrobe] = useState<boolean>(false);
+  const [showDungeons, setShowDungeons] = useState<boolean>(false);
+  const [showAdvent, setShowAdvent] = useState<boolean>(false);
+  const [showNews, setShowNews] = useState<boolean>(false);
+  const [showFlagQuestion, setShowFlagQuestion] = useState<boolean>(false);
+  const [showCampfireStatus, setShowCampfireStatus] = useState<boolean>(false);
 
   const handleSelectLanguage = (lang: LanguageId) => {
     setLanguage(lang);
     saveLanguage(lang);
   };
+
+  // Keep the browser tab title in the active language.
+  useEffect(() => {
+    document.title = translateText(language, "3D Dog Companion Game");
+  }, [language]);
+
+  /** Translate a UI source string for the active language (App's own JSX). */
+  const t = (text: string, vars?: Record<string, string | number | undefined>) =>
+    translateText(language, text, vars);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -478,14 +544,14 @@ export default function App() {
     scene.pulseBedroomArcade();
     scene.zoomToBedroomArcade(() => {
       playCartoonTransition(
-        "Zooming into the Galaxy Arcade... 🌌",
+        t("Zooming into the Galaxy Arcade... 🌌"),
         () => {
           scene.enterArcadeWorld("upstairs");
           // React must follow the scene, or the HUD keeps showing "Upstairs".
           setViewMode("arcade");
           setShowArcadeMenu(true);
         },
-        "🌌 Welcome to the Galaxy Arcade! Pick a game below, or tap a cabinet in 3D!"
+        t("🌌 Welcome to the Galaxy Arcade! Pick a game below, or tap a cabinet in 3D!")
       );
     });
   };
@@ -509,7 +575,7 @@ export default function App() {
     setShowArcadeMenu(false);
     scene.zoomToObject(scene.dog.group.position.clone().set(0, 1.6, 3.6), () => {
       playCartoonTransition(
-        "Heading home from the arcade... 🐾",
+        t("Heading home from the arcade... 🐾"),
         () => {
           scene.exitArcadeWorld();
           if (scene.viewMode === "house") {
@@ -519,7 +585,7 @@ export default function App() {
             setViewMode("park");
           }
         },
-        "Back from the arcade! 🐾"
+        t(t("Back from the arcade! 🐾"))
       );
     });
   };
@@ -551,6 +617,71 @@ export default function App() {
     }
   }, [stats]);
 
+  // ---- Live multiplayer client: group chat is replaced by real race invites ----
+  useEffect(() => {
+    const client = new MultiplayerClient();
+    mpClientRef.current = client;
+    const unsub = client.on((e) => {
+      if (e.type === "joined") {
+        setMpSnapshot(e.snapshot);
+        setMpYouId(e.you);
+        setMpStage("lobby");
+        setMpSearchingCode(null);
+        setMpMenuError(null);
+      } else if (e.type === "member_joined" || e.type === "member_left" || e.type === "member_updated" || e.type === "started") {
+        setMpSnapshot(e.snapshot);
+      } else if (e.type === "xp") {
+        setMpSnapshot((s) => (s ? { ...s, scores: e.scores } : s));
+      } else if (e.type === "error") {
+        setMpMenuError(e.message);
+        setMpStage("menu");
+      } else if (e.type === "custom" && e.kind === "race_invite") {
+        setRaceInvite({ from: e.from, payload: e.payload });
+      } else if (e.type === "custom" && e.kind === "race_track_vote" && e.payload.trackId) {
+        setMpRaceVote({ from: e.from, trackId: e.payload.trackId });
+      } else if (e.type === "disconnected") {
+        setMpStage("menu");
+        setMpSnapshot(null);
+      }
+    });
+    return () => {
+      unsub();
+      client.leaveGroup();
+      mpClientRef.current = null;
+    };
+  }, []);
+
+  const mpProfile = () => ({
+    name: stats.name,
+    dogName: stats.name,
+    breed: stats.breed,
+    collarColor: stats.collarColor,
+    balance: stats.coins,
+    health: stats.health,
+    level: levelFromXp(stats.xp),
+    mostPlayed: "Racing Car Island",
+    achievements: 0,
+    googleVerified: !!stats.linkedAccount,
+  });
+  const handleMpCreate = () => {
+    setMpStage("searching");
+    setMpMenuError(null);
+    mpClientRef.current?.createGroup(mpProfile());
+  };
+  const handleMpJoin = (code: string) => {
+    setMpSearchingCode(code);
+    setMpStage("searching");
+    setMpMenuError(null);
+    mpClientRef.current?.joinGroup(code, mpProfile());
+  };
+  const handleMpLeave = () => {
+    mpClientRef.current?.leaveGroup();
+    setMpSnapshot(null);
+    setMpYouId(null);
+    setMpStage("menu");
+    setShowMultiplayerMenu(false);
+  };
+
   // Daily Login Streak: consecutive-day tracking with milestone bonuses
   useEffect(() => {
     try {
@@ -580,9 +711,9 @@ export default function App() {
         setStats((prev) => ({ ...prev, coins: prev.coins + bonus }));
         confetti({ particleCount: 60, spread: 70, origin: { y: 0.4 } });
         sound.playRewardFanfare();
-        showToast(`🔥 ${count}-day login streak! +${bonus} Treat Coins!`);
+        showToast(t("🔥 {v1}-day login streak! +{v2} Treat Coins!", { v1: count, v2: bonus }));
       } else if (count > 1 && parsed?.last !== today) {
-        showToast(`🔥 Daily streak: Day ${count}! Come back tomorrow!`);
+        showToast(t("🔥 Daily streak: Day {v1}! Come back tomorrow!", { v1: count }));
       }
     } catch {
       // ignore
@@ -607,7 +738,7 @@ export default function App() {
       const a = ACHIEVEMENTS.find((x) => x.id === id);
       if (a) {
         confetti({ particleCount: 70, spread: 75, origin: { y: 0.5 } });
-        showToast(`🏅 Achievement unlocked: ${a.name}! (+10 Coins)`);
+        showToast(t("🏅 Achievement unlocked: {v1}! (+10 Coins)", { v1: t(a.name) }));
         sound.playRewardFanfare();
       }
     });
@@ -633,7 +764,7 @@ export default function App() {
       const b = getBadge(id);
       if (!b) return;
       confetti({ particleCount: 80, spread: 80, origin: { y: 0.45 } });
-      showToast(`🏅 Badge Case: ${b.name} unlocked! (+${BADGE_COIN_REWARD[b.rarity]} Coins)`);
+      showToast(t("🏅 Badge Case: {v1} unlocked! (+{v2} Coins)", { v1: t(b.name), v2: BADGE_COIN_REWARD[b.rarity] }));
       sound.playRewardFanfare();
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -649,8 +780,8 @@ export default function App() {
     setStats((prev) => ({ ...prev, pinnedBadge: badgeId }));
     showToast(
       badgeId
-        ? `📌 ${getBadge(badgeId)?.name ?? "Badge"} pinned to your profile!`
-        : "Badge unpinned."
+        ? t("📌 {v1} pinned to your profile!", { v1: t(getBadge(badgeId)?.name ?? "Badge") })
+        : t("Badge unpinned.")
     );
   };
 
@@ -673,6 +804,90 @@ export default function App() {
   // Stamp a meaningful interaction (feeds emotion + neglect tracking)
   const stampInteraction = () => {
     setStats((prev) => ({ ...prev, lastInteractionAt: Date.now() }));
+  };
+
+  /** Finished an activity with Happy — stoke the campfire, maybe pay a milestone. */
+  const notifyCampfireActivity = () => {
+    const result = registerCampfireActivity();
+    parkSceneRef.current?.lightCampfire(campfireHeat(result.state), result.justLit);
+    if (result.justLit) {
+      sound.playRewardFanfare();
+      showToast(t(CAMPFIRE_FIRST_LIGHT_LINE));
+    } else if (result.reward) {
+      const bonus = result.reward.coins;
+      bumpLifetime("coinsEarned", bonus);
+      setStats((prev) => ({ ...prev, coins: prev.coins + bonus }));
+      confetti({ particleCount: 120, spread: 90, origin: { y: 0.55 } });
+      sound.playRewardFanfare();
+      showToast(t("🔥 Campfire Day {v1}! +{v2} coins!", { v1: result.reward.day, v2: bonus }));
+    } else if (result.newDay) {
+      showToast(t("🔥 Campfire lit — Day {v1} streak!", { v1: result.state.streak }));
+    }
+  };
+
+  /** Light one of the four December Sunday torches. */
+  const handleChristmasTorch = () => {
+    const result = lightChristmasTorch();
+    if (!result) {
+      const s = getChristmasTableState();
+      if (!s.isSunday) showToast(t("🕯️ You can light one torch every Sunday."));
+      else if (s.litCount >= 4) showToast(t("🕯️ All four torches are glowing! Merry Christmas!"));
+      else showToast(t("🕯️ You've already lit a torch this Sunday."));
+      return;
+    }
+    parkSceneRef.current?.setChristmasTorches(result.litCount);
+    bumpLifetime("coinsEarned", result.coins);
+    setStats((prev) => ({ ...prev, coins: prev.coins + result.coins }));
+    confetti({ particleCount: 70, spread: 80, origin: { y: 0.6 } });
+    sound.playRewardFanfare();
+    showToast(
+      result.bonus
+        ? t("🕯️ The fourth torch is lit! +{v1} coins!", { v1: result.coins })
+        : t("🕯️ Torch {v1} of 4 lit — +{v2} coins!", { v1: result.litCount, v2: result.coins })
+    );
+  };
+
+  /** Apply an Advent calendar door reward to the player's save. */
+  const handleAdventReward = (reward: AdventReward, day: number) => {
+    setStats((prev) => {
+      const nextXp = prev.xp + reward.xp;
+      const ownedOutfits = prev.ownedOutfits || [];
+      const ownedAccessories = prev.ownedAccessories || [];
+      return {
+        ...prev,
+        coins: prev.coins + reward.coins,
+        xp: nextXp,
+        level: levelFromXp(nextXp),
+        happiness: Math.min(100, prev.happiness + 5),
+        treatsInventory: reward.treatId
+          ? {
+              ...(prev.treatsInventory || {}),
+              [reward.treatId]: (prev.treatsInventory?.[reward.treatId] || 0) + reward.treatCount,
+            }
+          : prev.treatsInventory,
+        // Each door hides a wearable. Equip it right away.
+        ownedOutfits: reward.outfitId && !ownedOutfits.includes(reward.outfitId)
+          ? [...ownedOutfits, reward.outfitId]
+          : ownedOutfits,
+        equippedOutfit: reward.outfitId ?? prev.equippedOutfit,
+        ownedAccessories: reward.accessoryId && !ownedAccessories.includes(reward.accessoryId)
+          ? [...ownedAccessories, reward.accessoryId]
+          : ownedAccessories,
+        equippedAccessory: reward.accessoryId ?? prev.equippedAccessory,
+      };
+    });
+    if (reward.outfitId) parkSceneRef.current?.dog.setOutfit(reward.outfitId);
+    if (reward.accessoryId) parkSceneRef.current?.dog.setAccessory(reward.accessoryId);
+    bumpLifetime("coinsEarned", reward.coins);
+    logDayEvent("miniGames", `Advent calendar door ${day} — ${reward.itemName || "gift"}`);
+    setAchTick((t) => t + 1);
+    confetti({ particleCount: 45, spread: 70, origin: { y: 0.6 } });
+    sound.playRewardFanfare();
+    showToast(
+      reward.itemName
+        ? t("🎁 Day {v1}: {v2} {v3} unlocked!", { v1: day, v2: reward.itemIcon ?? "", v3: t(reward.itemName) })
+        : t("🎁 Day {v1}: +{v2} XP!", { v1: day, v2: reward.xp })
+    );
   };
 
   // Current emotion, recomputed whenever stats change
@@ -852,8 +1067,8 @@ export default function App() {
       bumpLifetime("coinsEarned", coinsEarned);
       setAchTick((t) => t + 1);
       showToast(
-        `Good dog, ${stats.name}! Caught the ball! (+${points} XP, +${coinsEarned} Coins)` +
-          (w === "sunny" ? " ☀️ Sunshine boost!" : w === "rainy" ? " ☔ Rainy-day drag..." : "")
+        t("Good dog, {v1}! Caught the ball! (+{v2} XP, +{v3} Coins)", { v1: stats.name, v2: points, v3: coinsEarned }) +
+          (w === "sunny" ? t(" ☀️ Sunshine boost!") : w === "rainy" ? t(" ☔ Rainy-day drag...") : "")
       );
 
       setStats((prev) => {
@@ -861,7 +1076,7 @@ export default function App() {
         const newLevel = levelFromXp(nextXp);
         const leveledUp = newLevel > prev.level;
         if (leveledUp) {
-          showToast(`🌟 Level Up! ${prev.name} is now Level ${newLevel}! (+1 Training Point)`);
+          showToast(t("🌟 Level Up! {v1} is now Level {v2}! (+1 Training Point)", { v1: prev.name, v2: newLevel }));
         }
         return {
           ...prev,
@@ -873,6 +1088,7 @@ export default function App() {
           energy: Math.max(0, prev.energy - fetchEnergyCost),
         };
       });
+      notifyCampfireActivity();
     };
 
     scene.onPetClicked = () => {
@@ -883,7 +1099,10 @@ export default function App() {
     if (stats.equippedAccessory) {
       scene.dog.setAccessory(stats.equippedAccessory);
     }
+    // Body outfits layer on top of the fur and sit alongside the hat slot.
+    if (stats.equippedOutfit) scene.dog.setOutfit(stats.equippedOutfit);
     scene.setHasAxe((stats.ownedTools || []).includes("axe"));
+    scene.setOwnedPlayground(stats.ownedPlayground || []);
     scene.setOpenedPresents(stats.openedPresents || []);
     scene.setClothingState(stats.ownedAccessories || [], stats.equippedAccessory);
     if (stats.bedColors) {
@@ -896,29 +1115,29 @@ export default function App() {
     scene.onHouseEntered = () => {
       setViewMode("house");
       setHouseRoom(scene.houseRoom || "living");
-      showToast("Entered the Dog House! Living room + Kitchen — click the 🍲 KITCHEN mat!");
+      showToast(t("Entered the Dog House! Living room + Kitchen — click the 🍲 KITCHEN mat!"));
     };
 
     scene.onRoomChanged = (room) => {
       setHouseRoom(room);
       if (room === "kitchen") {
-        showToast("Welcome to the Kitchen! Click the big pot in the middle to cook! 🍲");
+        showToast(t("Welcome to the Kitchen! Click the big pot in the middle to cook! 🍲"));
       } else if (room === "hallway") {
-        showToast("The hallway! Black doorways to every room — and stairs going up... 👀");
+        showToast(t("The hallway! Black doorways to every room — and stairs going up... 👀"));
       } else if (room === "upstairs") {
-        showToast("The upstairs bedroom! Shhh... the bed is up here. 🛏️");
+        showToast(t("The upstairs bedroom! Shhh... the bed is up here. 🛏️"));
       } else if (room === "bathroom") {
-        showToast("The bathroom! Click the shower to see Happy sitting in the bathtub. 🛁");
+        showToast(t("The bathroom! Click the shower to see Happy sitting in the bathtub. 🛁"));
       }
     };
 
     scene.onStairsClimbed = () => {
       playCartoonTransition(
-        "Loading the bedroom... 🐾",
+        t("Loading the bedroom... 🐾"),
         () => {
           scene.enterUpstairs();
         },
-        `Upstairs bedroom! ${stats.name} made it to the top! 🛏️✨`
+        t("Upstairs bedroom! {v1} made it to the top! 🛏️✨", { v1: stats.name })
       );
     };
 
@@ -928,7 +1147,7 @@ export default function App() {
       setViewMode("house");
       setHouseRoom(room);
       playCartoonTransition(
-        `${stats.name} is walking into the ${label}… 🐾`,
+        t("{v1} is walking into the {v2}… 🐾", { v1: stats.name, v2: label }),
         () => {
           if (room === "kitchen") scene.enterKitchen();
           else if (room === "hallway") scene.enterHallway();
@@ -936,16 +1155,16 @@ export default function App() {
           else if (room === "bathroom") scene.enterBathroom();
           else scene.enterLivingRoom();
         },
-        `Arrived in the ${label}! 🐾`
+        t("Arrived in the {v1}! 🐾", { v1: label })
       );
     };
 
     // Bath-time guidance: nudge the player through the tub routine.
     scene.onBathEvent = (step) => {
-      if (step === "soap") showToast("🧴 Press the bottle to squeeze the shampoo over Happy!");
-      else if (step === "rub") showToast("🫧 Tap Happy to rub the lather in!");
-      else if (step === "rinse") showToast("🚿 Unclip the shower head and rinse the foam off!");
-      else showToast("✨ All clean! Happy is fresh and fluffy!");
+      if (step === "soap") showToast(t("🧴 Press the bottle to squeeze the shampoo over Happy!"));
+      else if (step === "rub") showToast(t("🫧 Tap Happy to rub the lather in!"));
+      else if (step === "rinse") showToast(t("🚿 Unclip the shower head and rinse the foam off!"));
+      else showToast(t("✨ All clean! Happy is fresh and fluffy!"));
     };
 
     // ---- The little car: a fully 3D cinematic ride seen from the side ----
@@ -958,7 +1177,7 @@ export default function App() {
     };
     scene.onCarRideMidway = () => {
       playCartoonTransition(
-        "Cruising down the highway... 🚗💨",
+        t("Cruising down the highway... 🚗💨"),
         () => {
           scene.startHighwayToCity();
         }
@@ -966,7 +1185,7 @@ export default function App() {
     };
     scene.onCityApproach = () => {
       playCartoonTransition(
-        "Arriving in the city... 🏙️",
+        t("Arriving in the city... 🏙️"),
         () => {
           scene.startLotPullIn();
         }
@@ -978,17 +1197,21 @@ export default function App() {
       bumpLifetime("carRides", 1);
       setAchTick((t) => t + 1);
       const dest = scene.carDestination;
+      if (dest === "airport") {
+        // The underground car park is the start of the whole airport story:
+        // Happy hops out, walks up to the cockpit and meets the attendant dog.
+        setAirportAdventure("garage");
+        return;
+      }
       showToast(
         dest === "cakestore"
-          ? "🎂 Parked behind the Cake Store! Walk around the front and step inside for a treat!"
-          : dest === "airport"
-          ? "✈️ Parked at the Airport! Watch the planes land and take off — the terminal opens soon!"
-          : `🏙️ Parked at the City lot! Try the 🛒 Supermarket, 🏋️ Gym — or drive to the pink 🎂 Cake Store!`
+          ? t("🎂 Parked behind the Cake Store! Walk around the front and step inside for a treat!")
+          : t("🏙️ Parked at the City lot! Try the 🛒 Supermarket, 🏋️ Gym — or drive to the pink 🎂 Cake Store!")
       );
     };
     scene.onCarReturnMidway = () => {
       playCartoonTransition(
-        "Cruising home through the forest... 🌲🚗",
+        t("Cruising home through the forest... 🌲🚗"),
         () => {
           scene.startHighwayHome();
         }
@@ -996,7 +1219,7 @@ export default function App() {
     };
     scene.onHomeApproach = () => {
       playCartoonTransition(
-        "Almost home... 🏡",
+        t("Almost home... 🏡"),
         () => {
           scene.startHomeArrival();
         }
@@ -1005,7 +1228,7 @@ export default function App() {
     scene.onArrivedHome = () => {
       setViewMode("park");
       setHouseRoom("living");
-      showToast("Home sweet home! 🏡");
+      showToast(t("Home sweet home! 🏡"));
     };
 
     // ---- City buildings open their minigames ----
@@ -1025,12 +1248,12 @@ export default function App() {
     // ---- The Birthday Cake Store: click it to walk in through the transition ----
     scene.onCakeStoreClicked = () => {
       playCartoonTransition(
-        "Stepping into the Cake Store... 🎂",
+        t("Stepping into the Cake Store... 🎂"),
         () => {
           scene.enterCakeStore();
           setViewMode("cakestore");
         },
-        "Welcome to the Cake Store! Talk to Chef Biscuit behind the counter 🐾"
+        t("Welcome to the Cake Store! Talk to Chef Biscuit behind the counter 🐾")
       );
     };
     scene.onStoreDogTalked = () => {
@@ -1038,57 +1261,57 @@ export default function App() {
     };
     scene.onCakeStoreExited = () => {
       setViewMode("city");
-      showToast("Back out on the city street! 🏙️");
+      showToast(t("Back out on the city street! 🏙️"));
     };
 
     // ---- New civic buildings: Music School, Town Hall & Library ----
     scene.onMusicSchoolClicked = () => {
       playCartoonTransition(
-        "Stepping into the Music School... 🎵",
+        t("Stepping into the Music School... 🎵"),
         () => {
           scene.enterMusicSchool();
           setViewMode("musicschool");
         },
-        "Welcome to the Music School! Tap an instrument to hear it play! 🎵"
+        t("Welcome to the Music School! Tap an instrument to hear it play! 🎵")
       );
     };
     scene.onMusicSchoolExited = () => {
       setViewMode("city");
-      showToast("Back out on the city street! 🎶");
+      showToast(t("Back out on the city street! 🎶"));
     };
     scene.onInstrumentPlayed = (label) => {
-      showToast(`🎵 Happy plays the ${label}!`);
+      showToast(t("🎵 Happy plays the {v1}!", { v1: t(label) }));
     };
     scene.onTownHallClicked = () => {
       playCartoonTransition(
-        "Stepping into the Town Hall... 🏛️",
+        t("Stepping into the Town Hall... 🏛️"),
         () => {
           scene.enterTownHall();
           setViewMode("townhall");
         },
-        "The Town Hall! Talk to Bruno the clerk dog for a tutorial. 🐾"
+        t("The Town Hall! Talk to Bruno the clerk dog for a tutorial. 🐾")
       );
     };
     scene.onTownHallExited = () => {
       setViewMode("city");
-      showToast("Back out on the city street! 🏛️");
+      showToast(t("Back out on the city street! 🏛️"));
     };
     scene.onClerkTalked = () => {
       setShowTutorial(true);
     };
     scene.onLibraryClicked = () => {
       playCartoonTransition(
-        "Stepping into the Library... 📚",
+        t("Stepping into the Library... 📚"),
         () => {
           scene.enterLibrary();
           setViewMode("library");
         },
-        "The Library! Tap a glowing book to read a story. 📖"
+        t("The Library! Tap a glowing book to read a story. 📖")
       );
     };
     scene.onLibraryExited = () => {
       setViewMode("city");
-      showToast("Back out on the city street! 📚");
+      showToast(t("Back out on the city street! 📚"));
     };
     scene.onBookPicked = () => {
       setStory(null);
@@ -1101,13 +1324,13 @@ export default function App() {
         energy: Math.min(100, prev.energy + 12),
         happiness: Math.min(100, prev.happiness + 6),
       }));
-      showToast("🪑 Ahhh… a nice bench rest! (+12 Energy, +6 Joy)");
+      showToast(t("🪑 Ahhh… a nice bench rest! (+12 Energy, +6 Joy)"));
     };
 
     // ---- Boutique Row neighbours: Halloween trick-or-treat ----
     scene.onTrickOrTreat = (houseName, firstVisit, houseIndex) => {
       if (!firstVisit) {
-        showToast(`🎃 You already trick-or-treated at ${houseName} — try another door!`);
+        showToast(t("🎃 You already trick-or-treated at {v1} — try another door!", { v1: t(houseName) }));
         return;
       }
       // Play the full 3D door cutscene, then the candy is handed over.
@@ -1121,9 +1344,9 @@ export default function App() {
       if (hasCandy && !s.halloweenUnpacked) {
         setHalloweenUnpack(true);
       } else if (s.halloweenUnpacked) {
-        showToast("🍬 The candy is already unpacked and stored in the pantry!");
+        showToast(t("🍬 The candy is already unpacked and stored in the pantry!"));
       } else {
-        showToast("🐾 Happy sniffs the counter… nothing to unpack yet. Go trick-or-treating on Halloween!");
+        showToast(t("🐾 Happy sniffs the counter… nothing to unpack yet. Go trick-or-treating on Halloween!"));
       }
     };
     // Restore which houses were already visited (persisted across sessions).
@@ -1137,17 +1360,17 @@ export default function App() {
     // ---- Café: patio seating, interior counter, barista & menu ----
     scene.onCafeClicked = () => {
       playCartoonTransition(
-        "Stepping into Happy Café... ☕",
+        t("Stepping into Happy Café... ☕"),
         () => {
           scene.enterCafe();
           setViewMode("cafe");
         },
-        "Welcome to Happy Café! Order at the counter. ☕"
+        t("Welcome to Happy Café! Order at the counter. ☕")
       );
     };
     scene.onCafeExited = () => {
       setViewMode("city");
-      showToast("Back out on Boutique Row! ☕");
+      showToast(t("Back out on Boutique Row! ☕"));
     };
     scene.onCafeSit = (place) => {
       stampInteraction();
@@ -1158,16 +1381,21 @@ export default function App() {
       // The café chatter bubble is rendered in the 3D world; nothing else needed.
     };
 
-    // ---- Airport: the big terminal door is "coming soon" ----
+    // ---- Airport: step inside the terminal → the cockpit story ----
     scene.onAirportClicked = () => {
       sound.playButtonTap();
-      showToast("✈️ The Airport terminal is coming soon — watch the planes land for now!");
+      setAirportAdventure("cockpit");
+    };
+    // ---- Boutique Row: the Racing Cars ticket shop ----
+    scene.onRacingCarsClicked = () => {
+      sound.playButtonTap();
+      setShowRacingTickets(true);
     };
 
     // ---- Boutique Row: 3D Clothing Boutique, Tool Store & NPC presents ----
     scene.onClothingStoreClicked = () => {
       playCartoonTransition(
-        "Stepping into the Boutique... 👗",
+        t("Stepping into the Boutique... 👗"),
         () => {
           scene.enterClothingStore();
           scene.setClothingState(
@@ -1176,34 +1404,53 @@ export default function App() {
           );
           setViewMode("clothing");
         },
-        "The Doggy Boutique! Tap a hat on a dog-head mannequin to buy or wear it. 👗"
+        t("The Doggy Boutique! Tap a hat on a dog-head mannequin to buy or wear it. 👗")
       );
     };
     scene.onClothingStoreExited = () => {
       setViewMode("city");
-      showToast("Back out on Boutique Row! 🛍️");
+      showToast(t("Back out on Boutique Row! 🛍️"));
     };
     scene.onClothingItemClicked = (id) => handleClothingItem(id);
     scene.onToolStoreClicked = () => {
       playCartoonTransition(
-        "Stepping into the Tool Store... 🪓",
+        t("Stepping into the Tool Store... 🪓"),
         () => {
           scene.enterToolStore();
           setViewMode("toolshop");
         },
-        "The Tool Store! Tap the axe on the wall to buy it. 🪓"
+        t("The Tool Store! Tap the axe on the wall to buy it. 🪓")
       );
     };
     scene.onToolStoreExited = () => {
       setViewMode("city");
-      showToast("Back out on Boutique Row! 🛠️");
+      showToast(t("Back out on Boutique Row! 🛠️"));
     };
     scene.onAxeClicked = () => setShowToolShop(true);
+    // ---- The new city "Shop": playground gear displayed in 3D ----
+    scene.onPlaygroundShopClicked = () => {
+      playCartoonTransition(
+        t("Stepping into the Shop... 🛝"),
+        () => {
+          scene.enterPlaygroundShop();
+          setViewMode("playgroundshop");
+        },
+        t("The Shop! Tap the 3D swing or slide to buy it. 🛝")
+      );
+    };
+    scene.onPlaygroundShopExited = () => {
+      setViewMode("city");
+      showToast(t("Back on the street! 🛝"));
+    };
+    scene.onPlaygroundItemClicked = (id) => {
+      setPlaygroundShopItem(id);
+      setShowPlaygroundShop(true);
+    };
     scene.onChopLog = () => handleChopLog();
     scene.onPresentOpened = (index) => handlePresentOpened(index);
     // ---- Lumberjack Axe: fell park trees for coins + XP ----
     scene.onTreeClickedNoAxe = () => {
-      showToast("🪓 That tree needs the Lumberjack Axe! Buy it in the city Tool Store.");
+      showToast(t("🪓 That tree needs the Lumberjack Axe! Buy it in the city Tool Store."));
     };
     scene.onTreeChopped = () => {
       stampInteraction();
@@ -1219,7 +1466,7 @@ export default function App() {
           happiness: Math.min(100, prev.happiness + 4),
         };
       });
-      showToast("🪓 TIMBER! +12 coins, +20 XP — the tree will grow back soon!");
+      showToast(t("🪓 TIMBER! +12 coins, +20 XP — the tree will grow back soon!"));
     };
 
     // ---- Birthday party mode: striped cone hats, balloons & the group scream ----
@@ -1227,7 +1474,7 @@ export default function App() {
     scene.onPartyScream = () => {
       confetti({ particleCount: 150, spread: 100, origin: { y: 0.55 } });
       confetti({ particleCount: 60, spread: 80, origin: { y: 0.4 }, angle: 120 });
-      showToast("🎉 Every dog in the park howls: HAPPY BIRTHDAY! 🎂");
+      showToast(t("🎉 Every dog in the park howls: HAPPY BIRTHDAY! 🎂"));
     };
 
     // ---- The bedroom ARCADE MACHINE: zoom in & teleport to the Galaxy Arcade ----
@@ -1241,9 +1488,46 @@ export default function App() {
 
     // ---- Seasonal holiday Easter eggs ----
     scene.setHoliday(holiday);
+    scene.setCampfireHeat(campfireHeat(getCampfireState()));
+    scene.setChristmasTorches(getChristmasTableState().litCount);
+    scene.onChristmasTorchClicked = handleChristmasTorch;
+    scene.onCampfireClicked = () => {
+      sound.playButtonTap();
+      setShowCampfireStatus(true);
+    };
+    scene.onNewsScreenClicked = () => {
+      sound.playButtonTap();
+      stampInteraction();
+      setShowNews(true);
+    };
+    // Happy carries the morning newspaper in his mouth until you tap him.
+    // It stays visible so you can always tap it to read the news again.
+    scene.dog.setNewspaper(true);
+    scene.onDogClicked = () => {
+      const hadPaper = !statsRef.current.newspaperCollected;
+      if (hadPaper) {
+        setStats((prev) => ({ ...prev, newspaperCollected: true }));
+        showToast(t("📰 Happy News is ready to read!"));
+        sound.playRewardFanfare();
+      }
+      stampInteraction();
+      setShowNews(true);
+    };
+    // Tap the Christmas tree to open the Advent calendar.
+    scene.onChristmasTreeClicked = () => {
+      sound.playButtonTap();
+      stampInteraction();
+      setShowAdvent(true);
+    };
+    // Tap the custom City Hall flag: Happy asks what to do next.
+    scene.onTownHallFlagClicked = () => {
+      sound.playButtonTap();
+      scene.askAtFlag(`Woof, ${statsRef.current.name}! What do you want to do today?`);
+      setShowFlagQuestion(true);
+    };
     scene.dog.setHolidayHat(holiday === "christmas" ? "santa" : "none");
     if (holiday !== "none") {
-      showToast(holidayBlurb(holiday));
+      showToast(t(holidayBlurb(holiday)));
     }
 
     scene.onEditChanged = (selectedId) => {
@@ -1256,18 +1540,18 @@ export default function App() {
     scene.onCookBeaconClicked = () => {
       setShowCookingModal(false);
       setShowReadyModal(true);
-      showToast("The red pot is steaming! Opening your soup... 🍲");
+      showToast(t("The red pot is steaming! Opening your soup... 🍲"));
       setBeaconClickTick((t) => t + 1);
     };
 
     scene.onPotClicked = () => {
       setShowCookingModal(true);
-      showToast(`The pot is bubbling! Cook something tasty for ${stats.name}! 🍳`);
+      showToast(t("The pot is bubbling! Cook something tasty for {v1}! 🍳", { v1: stats.name }));
     };
 
     scene.onHouseExited = () => {
       setViewMode("park");
-      showToast("Back out in the park sunshine!");
+      showToast(t("Back out in the park sunshine!"));
     };
 
     scene.onBedClicked = () => {
@@ -1278,7 +1562,7 @@ export default function App() {
     };
 
     scene.onToyClicked = () => {
-      showToast(`*${stats.name} squeaks and chews the toy happily!*`);
+      showToast(t("*{v1} squeaks and chews the toy happily!*", { v1: stats.name }));
       setStats((prev) => ({
         ...prev,
         happiness: Math.min(100, prev.happiness + 8),
@@ -1317,16 +1601,22 @@ export default function App() {
     parkSceneRef.current?.setConvoySize(mpGroupSize);
   }, [mpGroupSize, started]);
 
+  // Bought playground gear (swing / slide) → show/hide its "buy at the Shop"
+  // ghost pad and restore anything already placed in the park.
+  useEffect(() => {
+    parkSceneRef.current?.setOwnedPlayground(stats.ownedPlayground || []);
+  }, [stats.ownedPlayground, started]);
+
   // While the tabletop MENU or the wardrobe overlay is on top, gate the 3D
   // scene's click handler so taps never leak into the world. During an active
   // in-world board game the gate stays OPEN (the scene handles board taps).
   useEffect(() => {
-    const blocked = showTabletopMenu || showWardrobe;
+    const blocked = showTabletopMenu || showWardrobe || airportAdventure !== null || showAirportConfirm;
     if (parkSceneRef.current) parkSceneRef.current.inputEnabled = !blocked;
     return () => {
       if (parkSceneRef.current) parkSceneRef.current.inputEnabled = true;
     };
-  }, [showTabletopMenu, showWardrobe]);
+  }, [showTabletopMenu, showWardrobe, airportAdventure, showAirportConfirm]);
 
   /**
    * Halloween Easter egg: on Halloween the Witch Hat is granted + equipped
@@ -1350,7 +1640,7 @@ export default function App() {
       return { ...prev, ownedAccessories: [...owned, "witchhat"], equippedAccessory: "witchhat" };
     });
     parkSceneRef.current?.dog.setAccessory("witchhat");
-    showToast("🎃 Happy Halloween! Happy is wearing a Witch Hat — saved to your Wardrobe!");
+    showToast(t("🎃 Happy Halloween! Happy is wearing a Witch Hat — saved to your Wardrobe!"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holiday]);
 
@@ -1364,9 +1654,11 @@ export default function App() {
     showSettingsModal ||
     showShopModal ||
     showToolShop ||
+    showPlaygroundShop ||
     showCookingModal ||
     showReadyModal ||
     showAlbum ||
+    showHappyCollection ||
     showTrainingModal ||
     showBreedJournal ||
     showScoreboard ||
@@ -1382,13 +1674,21 @@ export default function App() {
     showBirthdaySalon ||
     showTutorial ||
     showSatNav ||
+    showAirportConfirm ||
+    showRacingTickets ||
+    airportAdventure !== null ||
     showMultiplayerMenu ||
     showCafeMenu ||
     showNoticeBoard ||
     showDailyMissions ||
     !!cafeService ||
     !!halloweenCut ||
-    halloweenUnpack;
+    halloweenUnpack ||
+    showDungeons ||
+    showAdvent ||
+    showNews ||
+    showFlagQuestion ||
+    showCampfireStatus;
 
   // The title screen covers the whole app until the player hits Start.
   const menuVisible = !started;
@@ -1419,7 +1719,7 @@ export default function App() {
         setShowCookingModal(false);
         sound.playRewardFanfare();
         confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
-        showToast(`🍲 ${activeCookJob.recipeName} is ready! Look for the RED pot over the house! 🏠🔴`);
+        showToast(t("🍲 {v1} is ready! Look for the RED pot over the house! 🏠🔴", { v1: activeCookJob.recipeName }));
       }
     };
     tick();
@@ -1456,7 +1756,7 @@ export default function App() {
       firstWeatherRender.current = false;
       return;
     }
-    showToast(`🌤️ The weather changed! ${weatherBlurb(weather)}`);
+    showToast(t("🌤️ The weather changed! {v1}", { v1: t(weatherBlurb(weather)) }));
     sound.playRewardFanfare();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weather]);
@@ -1547,13 +1847,13 @@ export default function App() {
         duration = 5.0;
         energyChange = -2;
         happinessChange = 5;
-        showToast(`*${stats.name} sits down politely with ears perked*`);
+        showToast(t("*{v1} sits down politely with ears perked*", { v1: stats.name }));
         break;
       case "stay":
         duration = 4.5;
         energyChange = -2;
         happinessChange = 6;
-        showToast(`*${stats.name} freezes like a furry statue — not even the tail moves!* 🗿`);
+        showToast(t("*{v1} freezes like a furry statue — not even the tail moves!* 🗿", { v1: stats.name }));
         break;
       case "bark":
         duration = 1.2;
@@ -1565,19 +1865,19 @@ export default function App() {
         duration = 3.5;
         energyChange = -6;
         happinessChange = 12;
-        showToast(`*${stats.name} rolls onto their back for belly rubs!* 🐾`);
+        showToast(t("*{v1} rolls onto their back for belly rubs!* 🐾", { v1: stats.name }));
         break;
       case "spin":
         duration = 2.8;
         energyChange = -5;
         happinessChange = 10;
-        showToast(`*${stats.name} spins like a whirlwind chasing their tail!* 💫`);
+        showToast(t("*{v1} spins like a whirlwind chasing their tail!* 💫", { v1: stats.name }));
         break;
       case "handshake":
         duration = 3.5;
         energyChange = -3;
         happinessChange = 8;
-        showToast(`*${stats.name} offers a polite front paw for a handshake!* 🤝`);
+        showToast(t("*{v1} offers a polite front paw for a handshake!* 🤝", { v1: stats.name }));
         break;
       case "dance":
         duration = 4.5;
@@ -1585,7 +1885,7 @@ export default function App() {
         happinessChange = 16;
         xpGain = 15;
         sound.playWhistle();
-        showToast(`*${stats.name} stands on hind legs and tap-dances!* 🕺 (+16 Joy)`);
+        showToast(t("*{v1} stands on hind legs and tap-dances!* 🕺 (+16 Joy)", { v1: stats.name }));
         break;
       case "backflip":
         duration = 2.5;
@@ -1594,13 +1894,13 @@ export default function App() {
         xpGain = 25;
         sound.playRewardFanfare();
         confetti({ particleCount: 60, spread: 70, origin: { y: 0.6 } });
-        showToast(`*${stats.name} does a stunning 360-degree aerial backflip!* 🤸 (+22 Joy, +25 XP)`);
+        showToast(t("*{v1} does a stunning 360-degree aerial backflip!* 🤸 (+22 Joy, +25 XP)", { v1: stats.name }));
         break;
       case "cuddle":
         duration = 5.5;
         energyChange = 0;
         happinessChange = 25; // Massive temporary mood boost requested!
-        showToast(`*Cozy snuggle with ${stats.name}!* 🧸 (+25 Joy Mood Boost!)`);
+        showToast(t("*Cozy snuggle with {v1}!* 🧸 (+25 Joy Mood Boost!)", { v1: stats.name }));
         sound.playSoftWoof();
         break;
       case "zoomies":
@@ -1608,21 +1908,51 @@ export default function App() {
         energyChange = -10;
         happinessChange = 18;
         xpGain = 10;
-        showToast(`*${stats.name} explodes into chaotic park zoomies!* ⚡`);
+        showToast(t("*{v1} explodes into chaotic park zoomies!* ⚡", { v1: stats.name }));
         break;
       case "howl":
         duration = 4.0;
         energyChange = -4;
         happinessChange = 14;
         sound.playBark("low");
-        showToast(`*${stats.name} lifts their snout and howls a soulful awoo!* 🎶`);
+        showToast(t("*{v1} lifts their snout and howls a soulful awoo!* 🎶", { v1: stats.name }));
         break;
       case "rest":
         duration = 8.0;
         // Deep Zen Rest perk boosts recovery
         energyChange = hasSkill("deep_zen_nap") ? 40 : 25;
         happinessChange = 6;
-        showToast(`*${stats.name} takes a peaceful nap in the grass* 💤 (+${energyChange}% Energy)`);
+        showToast(t("*{v1} takes a peaceful nap in the grass* 💤 (+{v2}% Energy)", { v1: stats.name, v2: energyChange }));
+        break;
+      case "wave":
+        duration = 3.2;
+        energyChange = -3;
+        happinessChange = 9;
+        sound.playSoftWoof();
+        showToast(t("*{v1} waves a front paw hello!* 👋", { v1: stats.name }));
+        break;
+      case "beg":
+        duration = 3.4;
+        energyChange = -4;
+        happinessChange = 11;
+        xpGain = 5;
+        sound.playSqueak();
+        showToast(t("*{v1} sits up and begs with big hopeful eyes* 🥺", { v1: stats.name }));
+        break;
+      case "playdead":
+        duration = 3.8;
+        energyChange = -7;
+        happinessChange = 15;
+        xpGain = 8;
+        sound.playBark("low");
+        showToast(t("*{v1} flops over and plays dead — then winks!* 💀", { v1: stats.name }));
+        break;
+      case "yawn":
+        duration = 2.4;
+        energyChange = 2;
+        happinessChange = 4;
+        sound.playSoftWoof();
+        showToast(t("*{v1} stretches and lets out a giant yawn* 😴", { v1: stats.name }));
         break;
       default:
         duration = 2.0;
@@ -1645,7 +1975,7 @@ export default function App() {
     }
 
     if (energyChange < 0 && stats.energy < Math.abs(energyChange)) {
-      showToast(`${stats.name} is too tired right now! Feed a treat or let them rest.`);
+      showToast(t("{v1} is too tired right now! Feed a treat or let them rest.", { v1: stats.name }));
       sound.playBark("low");
       return;
     }
@@ -1664,6 +1994,8 @@ export default function App() {
     if (duration > 0) {
       setTimeout(() => {
         setCurrentAction("idle");
+        // The trick just finished — the fire stokes and the camera peeks at it.
+        notifyCampfireActivity();
       }, duration * 1000);
     }
   };
@@ -1678,13 +2010,14 @@ export default function App() {
     const joyBoost = hasSkill("pure_heart") ? 16 : 8;
     sound.playSoftWoof();
     stampInteraction();
-    showToast(`*Scritches behind ${stats.name}'s ears!* ❤️ (+${joyBoost} Joy)`);
+    showToast(t("*Scritches behind {v1}'s ears!* ❤️ (+{v2} Joy)", { v1: stats.name, v2: joyBoost }));
 
     setStats((prev) => ({
       ...prev,
       happiness: Math.min(100, prev.happiness + joyBoost),
       xp: prev.xp + 5,
     }));
+    notifyCampfireActivity();
   };
 
   // 2. BUTTON: Play Fetch Action
@@ -1692,7 +2025,7 @@ export default function App() {
     if (!parkSceneRef.current) return;
 
     if (stats.energy < 8) {
-      showToast(`${stats.name} is too tired to fetch! Feed a treat to restore energy.`);
+      showToast(t("{v1} is too tired to fetch! Feed a treat to restore energy.", { v1: stats.name }));
       sound.playBark("low");
       return;
     }
@@ -1701,7 +2034,7 @@ export default function App() {
     stampInteraction();
     parkSceneRef.current.throwBall(9.0, (Math.random() - 0.5) * 0.8);
     setCurrentAction("fetch");
-    showToast(`Threw the ball! Run, ${stats.name}, run! 🎾`);
+    showToast(t("Threw the ball! Run, {v1}, run! 🎾", { v1: stats.name }));
   };
 
   // 3. BUTTON: Feed Action
@@ -1744,7 +2077,7 @@ export default function App() {
     const energyMultiplier = hasSkill("iron_stomach") ? 1.25 : 1.0;
     const finalEnergy = Math.round(treat.energyBoost * energyMultiplier);
 
-    showToast(`Fed ${treat.name}! Energy +${finalEnergy}%, Hunger -${treat.hungerReduction}%`);
+    showToast(t("Fed {v1}! Energy +{v2}%, Hunger -{v3}%", { v1: t(treat.name), v2: finalEnergy, v3: treat.hungerReduction }));
 
     setStats((prev) => {
       const nextCount = (prev.treatsInventory[treat.id] || 1) - 1;
@@ -1763,13 +2096,14 @@ export default function App() {
         lastFed: Date.now(),
       };
     });
+    notifyCampfireActivity();
   };
 
   // Café order: tea / coffee (25c, −25 hunger) or cake (50c, fills the bowl)
   // Order at the café → play the 3D dog-service cutscene, then serve the order.
   const handleCafeOrder = (item: CafeItemDef) => {
     if (stats.coins < item.price) {
-      showToast(`Not enough coins for ${item.name} — need ${item.price} 🪙`);
+      showToast(t("Not enough coins for {v1} — need {v2} 🪙", { v1: t(item.name), v2: item.price }));
       return;
     }
     // Pick a table number (Happy is seated at table 8).
@@ -1797,7 +2131,7 @@ export default function App() {
     stampInteraction();
     sound.playCrunch();
     confetti({ particleCount: 30, spread: 50, origin: { y: 0.75 } });
-    showToast(`${item.emoji} ${item.name} served! −${item.hunger}% hunger, −${item.price} coins`);
+    showToast(t("{v1} {v2} served! −{v3}% hunger, −{v4} coins", { v1: item.emoji, v2: t(item.name), v3: item.hunger, v4: item.price }));
   };
 
   // ---- Halloween: finish a door cutscene (hand over candy) ----
@@ -1827,12 +2161,12 @@ export default function App() {
         happiness: Math.min(100, prev.happiness + 5),
       };
     });
-    showToast(`🎃 Trick or treat at ${houseName}! +1 ${candy.name}, +10 coins, +15 XP`);
+    showToast(t("🎃 Trick or treat at {v1}! +1 {v2}, +10 coins, +15 XP", { v1: t(houseName), v2: t(candy.name) }));
     // Once every house is done, Happy asks to unpack in the kitchen.
     const scene = parkSceneRef.current;
     if (scene && scene.getTrickOrTreatedCount() >= scene.getBoutiqueHouseCount()) {
-      scene.storeDogSay("That's every house! Let's go to the kitchen to unpack our stuff! 🎃");
-      showToast('🎃 Every house visited! Happy says: "Let\'s go to the kitchen to unpack our stuff!"');
+      scene.storeDogSay(t("That's every house! Let's go to the kitchen to unpack our stuff! 🎃"));
+      showToast(t('🎃 Every house visited! Happy says: "Let\'s go to the kitchen to unpack our stuff!"'));
     }
   };
 
@@ -1853,7 +2187,7 @@ export default function App() {
         happiness: Math.min(100, prev.happiness + 10),
       };
     });
-    showToast("🍬 Candy unpacked and stored in the pantry! Happy had a great Halloween.");
+    showToast(t("🍬 Candy unpacked and stored in the pantry! Happy had a great Halloween."));
   };
 
   const halloweenCandyLines: CandyLine[] = Object.entries(stats.halloweenCandy || {}).map(
@@ -1864,7 +2198,7 @@ export default function App() {
   );
 
   // Claim a completed Daily Mission → particle confetti burst + reward + toast.
-  // Shared by the HUD card and the notice-board missions panel.
+  // Triggered from the notice board's missions panel.
   const handleClaimMission = (mission: MissionDef, reward: { coins: number; xp: number }) => {
     sound.playRewardFanfare();
     // Confetti particle animation: a central pop plus two side cannons.
@@ -1880,14 +2214,14 @@ export default function App() {
         level: levelFromXp(nextXp),
       };
     });
-    showToast(`📋 Mission complete: ${mission.title}! +${reward.coins} coins, +${reward.xp} XP`);
+    showToast(t("📋 Mission complete: {v1}! +{v2} coins, +{v3} XP", { v1: t(mission.title), v2: reward.coins, v3: reward.xp }));
   };
 
   // 4. BUTTON: Train Action — opens the trick training modal
   const handleTrainAction = () => {
     stampInteraction();
     sound.playWhistle();
-    showToast(`Training time with ${stats.name}! Pick a trick below. 🎓`);
+    showToast(t("Training time with {v1}! Pick a trick below. 🎓", { v1: stats.name }));
     setShowTrainingModal(true);
   };
 
@@ -1932,6 +2266,7 @@ export default function App() {
       xp: prev.xp + (success ? trick.xpReward : 2),
       trickProgress: { ...(prev.trickProgress || {}), [trickId]: nextProficiency },
     }));
+    notifyCampfireActivity();
 
     return { trickId, success, gain, proficiency: nextProficiency, leveledUp };
   };
@@ -1939,7 +2274,7 @@ export default function App() {
   // Unlock Skill in Skill Tree
   const handleUnlockSkill = (skill: SkillNode) => {
     if (stats.coins < skill.cost) {
-      showToast("Not enough coins! Win mini-games to earn rewards.");
+      showToast(t("Not enough coins! Win mini-games to earn rewards."));
       return;
     }
 
@@ -1959,7 +2294,7 @@ export default function App() {
       };
     });
 
-    showToast(`🎉 Unlocked ${skill.name}! ${skill.benefit}`);
+    showToast(t("🎉 Unlocked {v1}! {v2}", { v1: t(skill.name), v2: skill.benefit }));
 
     // If it unlocks an action trick, demo it immediately!
     if (skill.actionUnlocked) {
@@ -1972,12 +2307,12 @@ export default function App() {
   // Buy treat with coins
   const handleBuyTreat = (treat: TreatItem) => {
     if (stats.coins < treat.cost) {
-      showToast("Not enough coins! Play mini-games to earn more.");
+      showToast(t("Not enough coins! Play mini-games to earn more."));
       return;
     }
 
     sound.playWhistle();
-    showToast(`Purchased 1x ${treat.name}!`);
+    showToast(t("Purchased 1x {v1}!", { v1: t(treat.name) }));
 
     setStats((prev) => ({
       ...prev,
@@ -2036,13 +2371,13 @@ export default function App() {
     setShowBirthdaySalon(false);
     parkSceneRef.current?.storeDogSay(
       today
-        ? "WOOF!! That's TODAY! 🎉 The party starts right now — drive to the city park!"
-        : `Saved! 🎂 See you on ${formatBirthday(b)}! I'll bake the giant cake!`
+        ? t("WOOF!! That's TODAY! 🎉 The party starts right now — drive to the city park!")
+        : t("Saved! 🎂 See you on {v1}! I'll bake the giant cake!", { v1: formatBirthday(b) })
     );
     showToast(
       today
-        ? "🎉 It's Happy's birthday TODAY! The party is on!"
-        : `🎂 Birthday saved: ${formatBirthday(b)} (no year needed!)`
+        ? t("🎉 It's Happy's birthday TODAY! The party is on!")
+        : t("🎂 Birthday saved: {v1} (no year needed!)", { v1: formatBirthday(b) })
     );
   };
 
@@ -2050,29 +2385,33 @@ export default function App() {
     setPartyActive(true);
     setPartyPreview(!isBirthdayToday(birthday));
     setShowBirthdaySalon(false);
-    parkSceneRef.current?.storeDogSay("Woof! Party mode ON! 🎉 Wanna see it? Drive to the city park!");
+    parkSceneRef.current?.storeDogSay(t("Woof! Party mode ON! 🎉 Wanna see it? Drive to the city park!"));
     confetti({ particleCount: 80, spread: 80, origin: { y: 0.5 } });
-    showToast("🎉 Birthday party preview! Happy got his special cone hat! 🎂");
+    showToast(t("🎉 Birthday party preview! Happy got his special cone hat! 🎂"));
   };
 
   const handleEndBirthdayPreview = () => {
     setPartyActive(false);
     setPartyPreview(false);
-    parkSceneRef.current?.storeDogSay("Woof! Party's packed away… for now. See you on the big day!");
-    showToast("🎂 Party preview ended.");
+    parkSceneRef.current?.storeDogSay(t("Woof! Party's packed away… for now. See you on the big day!"));
+    showToast(t("🎂 Party preview ended."));
   };
 
   // ---- Car sat-nav: pick the stop, then hit the road ----
   const handleSatNavPick = (dest: CarDestination) => {
+    // The airport always asks for a green Yes / green No confirmation first.
+    if (dest === "airport") {
+      sound.playButtonTap();
+      setShowAirportConfirm(true);
+      return;
+    }
     setShowSatNav(false);
     const label =
       dest === "home"
-        ? "Heading home! 🏡🚗"
+        ? t("Heading home! 🏡🚗")
         : dest === "cakestore"
-        ? "Off to the Cake Store! 🎂🚗"
-        : dest === "airport"
-        ? "Off to the Airport! ✈️🚗"
-        : "Off to the Supermarket! 🛒🚗";
+        ? t("Off to the Cake Store! 🎂🚗")
+        : t("Off to the Supermarket! 🛒🚗");
     playCartoonTransition(label, () => {
       parkSceneRef.current?.startCarRideWithDestination(dest);
     });
@@ -2081,7 +2420,64 @@ export default function App() {
   const handleSatNavCancel = () => {
     setShowSatNav(false);
     parkSceneRef.current?.cancelCarSatNav();
-    showToast("🚗 Maybe later! Tap the car again when you're ready to drive.");
+    showToast(t("🚗 Maybe later! Tap the car again when you're ready to drive."));
+  };
+
+  // Airport confirmation: green Yes drives there, green No stays put.
+  const handleAirportConfirmYes = () => {
+    setShowAirportConfirm(false);
+    setShowSatNav(false);
+    playCartoonTransition(t("Off to the Airport! ✈️🚗"), () => {
+      parkSceneRef.current?.startCarRideWithDestination("airport");
+    });
+  };
+  const handleAirportConfirmNo = () => {
+    setShowAirportConfirm(false);
+    setShowSatNav(false);
+    parkSceneRef.current?.cancelCarSatNav();
+    showToast(t("🚗 No problem — you stay right here!"));
+  };
+
+  // Buy a 300-coin island ticket at the Racing Cars shop.
+  const handleBuyRacingTicket = () => {
+    if (stats.coins < TICKET_PRICE) {
+      showToast(t("🪙 You need {v1} more coins!", { v1: TICKET_PRICE - stats.coins }));
+      return;
+    }
+    setStats((prev) => ({
+      ...prev,
+      coins: prev.coins - TICKET_PRICE,
+      racingTickets: (prev.racingTickets || 0) + 1,
+    }));
+    sound.playRewardFanfare();
+    showToast(t("🎟️ Racing Car Island ticket bought! Give it to the attendant dog at the airport."));
+    setShowRacingTickets(false);
+    setAchTick((t) => t + 1);
+  };
+
+  // The attendant dog takes one ticket when Happy chooses to race.
+  const handleUseRacingTicket = () => {
+    setStats((prev) => ({ ...prev, racingTickets: Math.max(0, (prev.racingTickets || 0) - 1) }));
+  };
+
+  // Rewards from a race on Racing Car Island (same payout as the arcade race).
+  const handleIslandRaceComplete = (score: number, coinsEarned: number) => {
+    const finalCoins = Math.round(coinsEarned * (hasSkill("treasure_hunter") ? 1.5 : 1.0));
+    stampInteraction();
+    logDayEvent("miniGames", `Racing Car Island: ${score} pts`);
+    if (score >= 150) {
+      bumpLifetime("wins", 1);
+      logDayEvent("wins", "Won a race on Racing Car Island!");
+    }
+    bumpLifetime("coinsEarned", finalCoins);
+    setStats((prev) => ({
+      ...prev,
+      coins: prev.coins + finalCoins,
+      xp: prev.xp + score,
+      happiness: Math.min(100, prev.happiness + 12),
+    }));
+    setAchTick((t) => t + 1);
+    showToast(t("🏎️ Race done! +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: score }));
   };
 
   // Toggle View Mode: Between Park, House, City and the Galaxy Arcade
@@ -2089,50 +2485,56 @@ export default function App() {
     if (!parkSceneRef.current) return;
     if (viewMode === "cakestore") {
       // Step back out of the Cake Store (fires onCakeStoreExited → city)
-      playCartoonTransition("Leaving the Cake Store... 🎂", () => {
+      playCartoonTransition(t("Leaving the Cake Store... 🎂"), () => {
         parkSceneRef.current!.exitCakeStore();
       });
       return;
     }
     if (viewMode === "musicschool") {
-      playCartoonTransition("Leaving the Music School... 🎵", () => {
+      playCartoonTransition(t("Leaving the Music School... 🎵"), () => {
         parkSceneRef.current!.exitMusicSchool();
       });
       return;
     }
     if (viewMode === "townhall") {
-      playCartoonTransition("Leaving the Town Hall... 🏛️", () => {
+      playCartoonTransition(t("Leaving the Town Hall... 🏛️"), () => {
         parkSceneRef.current!.exitTownHall();
       });
       return;
     }
     if (viewMode === "library") {
-      playCartoonTransition("Leaving the Library... 📚", () => {
+      playCartoonTransition(t("Leaving the Library... 📚"), () => {
         parkSceneRef.current!.exitLibrary();
       });
       return;
     }
     if (viewMode === "clothing") {
-      playCartoonTransition("Leaving the Boutique... 👗", () => {
+      playCartoonTransition(t("Leaving the Boutique... 👗"), () => {
         parkSceneRef.current!.exitClothingStore();
       });
       return;
     }
     if (viewMode === "toolshop") {
-      playCartoonTransition("Leaving the Tool Store... 🪓", () => {
+      playCartoonTransition(t("Leaving the Tool Store... 🪓"), () => {
         parkSceneRef.current!.exitToolStore();
       });
       return;
     }
+    if (viewMode === "playgroundshop") {
+      playCartoonTransition(t("Leaving the Shop... 🛝"), () => {
+        parkSceneRef.current!.exitPlaygroundShop();
+      });
+      return;
+    }
     if (viewMode === "cafe") {
-      playCartoonTransition("Leaving Happy Café... ☕", () => {
+      playCartoonTransition(t("Leaving Happy Café... ☕"), () => {
         parkSceneRef.current!.exitCafe();
       });
       return;
     }
     if (viewMode === "arcade") {
       playCartoonTransition(
-        "Leaving the Galaxy Arcade... 🐾",
+        t("Leaving the Galaxy Arcade... 🐾"),
         () => {
           parkSceneRef.current!.exitArcadeWorld();
           if (parkSceneRef.current!.viewMode === "house") {
@@ -2142,15 +2544,15 @@ export default function App() {
             setViewMode("park");
           }
         },
-        "Back in the real world! 🐾"
+        t("Back in the real world! 🐾")
       );
       return;
     }
     if (viewMode === "city") {
       // Quick trip home from the city (full cinematic is via the car)
-      playCartoonTransition("Heading home... 🚗", () => {
+      playCartoonTransition(t("Heading home... 🚗"), () => {
         parkSceneRef.current!.exitCityInstant();
-      }, "Back at the park! 🌳");
+      }, t("Back at the park! 🌳"));
       setViewMode("park");
       return;
     }
@@ -2195,9 +2597,9 @@ export default function App() {
     showToast(
       next
         ? viewMode === "house"
-          ? "Edit mode: tap anything to move it! (Dog house + pot stay put) 🛋️"
-          : "Edit mode in the park: tap trees, bowls & hurdles to move them! 🌲"
-        : "Furniture saved! ✨"
+          ? t("Edit mode: tap anything to move it! (Dog house + pot stay put) 🛋️")
+          : t("Edit mode: tap the notice board, game table, trees & bowls — or take gear out of the toy box! 🌲")
+        : t("Furniture saved! ✨")
     );
   };
 
@@ -2213,12 +2615,54 @@ export default function App() {
     parkSceneRef.current?.rotateSelected(axis, 15);
   };
 
+  // Edit-mode toy box: take a bought playground item out and drop it in.
+  const handleSpawnPlaygroundItem = (id: PlaygroundItemId) => {
+    const scene = parkSceneRef.current;
+    if (!scene) return;
+    if (!(stats.ownedPlayground || []).includes(id)) {
+      showToast(t("🛝 Buy it in the city Shop first — across the street!"));
+      return;
+    }
+    const wasPlaced = scene.isPlaygroundItemPlaced(id);
+    if (scene.spawnPlaygroundItem(id)) {
+      const item = getPlaygroundItem(id);
+      showToast(
+        wasPlaced
+          ? t("{v1} selected — use the arrows to move it!", { v1: `${item?.icon ?? "🛝"} ${t(item?.name ?? id)}` })
+          : t("{v1} out of the box — use the arrows to place it!", { v1: `${item?.icon ?? "🛝"} ${t(item?.name ?? id)}` })
+      );
+      saveLayout();
+    }
+  };
+
+  // Buy a swing / slide at the city Shop counter.
+  const handleBuyPlaygroundItem = (id: PlaygroundItemId) => {
+    const item = getPlaygroundItem(id);
+    if (!item) return;
+    if ((stats.ownedPlayground || []).includes(id)) return;
+    if (stats.coins < item.price) {
+      showToast(t("Not enough coins for the {v1} ({v2}c).", { v1: t(item.name), v2: item.price }));
+      return;
+    }
+    setStats((prev) => ({
+      ...prev,
+      coins: prev.coins - item.price,
+      ownedPlayground: [...(prev.ownedPlayground || []).filter((x) => x !== id), id],
+    }));
+    parkSceneRef.current?.setOwnedPlayground([
+      ...(stats.ownedPlayground || []).filter((x) => x !== id),
+      id,
+    ]);
+    confetti({ particleCount: 70, spread: 70, origin: { y: 0.45 } });
+    showToast(t("✅ Bought the {v1} {v2}! Open edit mode to place it in the playground.", { v1: item.icon, v2: t(item.name) }));
+  };
+
   // Cooking: buy any ingredient (basics, forest finds, seasonings) with coins
   const handleBuyIngredient = (ingredientId: string) => {
     const ing = ALL_INGREDIENTS.find((i) => i.id === ingredientId);
     if (!ing) return;
     if (stats.coins < ing.cost) {
-      showToast("Not enough coins! Play mini-games to earn more.");
+      showToast(t("Not enough coins! Play mini-games to earn more."));
       return;
     }
     sound.playWhistle();
@@ -2230,23 +2674,23 @@ export default function App() {
         [ingredientId]: ((prev.ingredientsInventory || {})[ingredientId] || 0) + 1,
       },
     }));
-    showToast(`Bought 1x ${ing.icon} ${ing.name}!`);
+    showToast(t("Bought 1x {v1} {v2}!", { v1: ing.icon, v2: t(ing.name) }));
   };
 
   // Cooking: drop ingredients in the pot -> 2:00 countdown -> red house beacon -> serve
   const handleCookRecipe = (recipe: Recipe) => {
     if (activeCookJob) {
-      showToast("The pot is already bubbling! Wait for the countdown to finish. ⏳");
+      showToast(t("The pot is already bubbling! Wait for the countdown to finish. ⏳"));
       return;
     }
     if (readyMeal) {
-      showToast("A soup is already ready! Serve it first! 🍲");
+      showToast(t("A soup is already ready! Serve it first! 🍲"));
       return;
     }
     const inv = stats.ingredientsInventory || {};
     const missing = recipe.ingredients.filter((id) => (inv[id] || 0) <= 0);
     if (missing.length > 0) {
-      showToast("Missing ingredients for that recipe!");
+      showToast(t("Missing ingredients for that recipe!"));
       return;
     }
     // Deduct ingredients now, meal lands when the countdown ends
@@ -2274,7 +2718,7 @@ export default function App() {
       endsAt: now + COOK_TIME_SECONDS * 1000,
     });
     showToast(
-      `${recipe.icon} ${recipe.name} is bubbling! Ready in 2:00 — go play outside and watch the house! 🏠`
+      t("{v1} {v2} is bubbling! Ready in 2:00 — go play outside and watch the house! 🏠", { v1: recipe.icon, v2: t(recipe.name) })
     );
   };
 
@@ -2292,7 +2736,7 @@ export default function App() {
       const nextXp = prev.xp + meal.xp;
       const newLevel = levelFromXp(nextXp);
       if (newLevel > prev.level) {
-        showToast(`🌟 Level Up! ${prev.name} is now Level ${newLevel}!`);
+        showToast(t("🌟 Level Up! {v1} is now Level {v2}!", { v1: prev.name, v2: newLevel }));
       }
       return {
         ...prev,
@@ -2306,7 +2750,13 @@ export default function App() {
       };
     });
     showToast(
-      `${meal.recipeIcon} Served ${meal.recipeName}! ${stats.name} munches happily! (+${meal.energyBoost}% Energy, +${meal.xp} XP)`
+      t("{v1} Served {v2}! {v3} munches happily! (+{v4}% Energy, +{v5} XP)", {
+        v1: meal.recipeIcon,
+        v2: t(meal.recipeName),
+        v3: stats.name,
+        v4: meal.energyBoost,
+        v5: meal.xp,
+      })
     );
     setReadyMeal(null);
     setShowReadyModal(false);
@@ -2320,12 +2770,12 @@ export default function App() {
   const handleTakeSnapshot = async () => {
     const scene = parkSceneRef.current;
     if (!scene) {
-      showToast("The camera isn't ready yet — try again in a second! 📷");
+      showToast(t("The camera isn't ready yet — try again in a second! 📷"));
       return;
     }
     const raw = scene.captureSnapshot();
     if (!raw) {
-      showToast("Snapshot failed — try again! 📷");
+      showToast(t("Snapshot failed — try again! 📷"));
       return;
     }
     sound.playCameraShutter();
@@ -2352,7 +2802,7 @@ export default function App() {
     });
     stampInteraction();
     confetti({ particleCount: 30, spread: 50, origin: { y: 0.7 } });
-    showToast(`📸 Saved to Memory Album! (${photos.length + 1}/${MAX_ALBUM_PHOTOS})`);
+    showToast(t("📸 Saved to Memory Album! ({v1}/{v2})", { v1: photos.length + 1, v2: MAX_ALBUM_PHOTOS }));
   };
 
   const handleToggleFavoritePhoto = (id: string) => {
@@ -2363,7 +2813,7 @@ export default function App() {
   const handleDeletePhoto = (id: string) => {
     sound.playButtonTap();
     setPhotos((prev) => prev.filter((p) => p.id !== id));
-    showToast("Photo deleted from the album. 🗑️");
+    showToast(t("Photo deleted from the album. 🗑️"));
   };
 
   // Toggle Ceiling Lamp inside House
@@ -2402,7 +2852,7 @@ export default function App() {
     }));
 
     logDayEvent("sleeps", "Slept soundly and woke up fresh");
-    showToast(`☀️ Good Morning! ${stats.name} woke up on a fresh day with 100% full energy! (+25 Coins)`);
+    showToast(t("☀️ Good Morning! {v1} woke up on a fresh day with 100% full energy! (+25 Coins)", { v1: stats.name }));
   };
 
   // Shop Handlers
@@ -2418,7 +2868,7 @@ export default function App() {
 
   const handleBuyAccessory = (accessoryId: string, cost: number) => {
     if (stats.coins < cost) {
-      showToast("Not enough coins to buy this accessory!");
+      showToast(t("Not enough coins to buy this accessory!"));
       return;
     }
 
@@ -2432,7 +2882,7 @@ export default function App() {
     if (parkSceneRef.current) {
       parkSceneRef.current.dog.setAccessory(accessoryId);
     }
-    showToast(`Purchased and wearing accessory!`);
+    showToast(t("Purchased and wearing accessory!", {  }));
   };
 
   const handleEquipAccessory = (accessoryId: string | undefined) => {
@@ -2456,8 +2906,8 @@ export default function App() {
     setShowWardrobe(false);
     showToast(
       accessoryId
-        ? `👜 ${stats.name} is now wearing that from the closet!`
-        : `👜 Took the hat off — simple and stylish.`
+        ? t("👜 {v1} is now wearing that from the closet!", { v1: stats.name })
+        : t("👜 Took the hat off — simple and stylish.")
     );
   };
 
@@ -2469,6 +2919,7 @@ export default function App() {
   // Step out of the closet without committing — revert to the saved hat.
   const handleWardrobeClose = () => {
     parkSceneRef.current?.dog.setAccessory(stats.equippedAccessory || null);
+    parkSceneRef.current?.dog.setOutfit(stats.equippedOutfit);
     parkSceneRef.current?.exitWardrobeView();
     setShowWardrobe(false);
   };
@@ -2480,6 +2931,31 @@ export default function App() {
     const current = statsRef.current;
     const owned = (current.ownedAccessories || []).includes(id);
 
+    // Body outfits are their own layer, so a hat can stay on at the same time.
+    if (item.category === "body") {
+      const isEquipped = current.equippedOutfit === id;
+      if (!owned) {
+        if (current.coins < item.price) {
+          showToast(t("Not enough coins — the {v1} costs {v2}.", { v1: t(item.name), v2: item.price }));
+          return;
+        }
+        setStats((prev) => ({
+          ...prev,
+          coins: prev.coins - item.price,
+          ownedAccessories: [...(prev.ownedAccessories || []), id],
+          equippedOutfit: id,
+        }));
+        confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+        showToast(t("👕 Bought & wearing the {v1}! (-{v2} coins)", { v1: t(item.name), v2: item.price }));
+      } else {
+        setStats((prev) => ({ ...prev, equippedOutfit: isEquipped ? undefined : id }));
+        showToast(isEquipped ? t("Took off the {v1}.", { v1: t(item.name) }) : t("👕 Wearing the {v1}!", { v1: t(item.name) }));
+      }
+      parkSceneRef.current?.dog.setOutfit(isEquipped ? undefined : id);
+      parkSceneRef.current?.setClothingState(owned ? current.ownedAccessories || [] : [...(current.ownedAccessories || []), id], current.equippedAccessory);
+      return;
+    }
+
     if (owned) {
       const isEquipped = current.equippedAccessory === id;
       const next = isEquipped ? undefined : id;
@@ -2487,12 +2963,12 @@ export default function App() {
       setStats((prev) => ({ ...prev, equippedAccessory: next }));
       parkSceneRef.current?.dog.setAccessory(next || null);
       parkSceneRef.current?.setClothingState(nextOwned, next);
-      showToast(isEquipped ? `Took off the ${item.name}.` : `👗 Wearing the ${item.name}!`);
+      showToast(isEquipped ? t("Took off the {v1}.", { v1: t(item.name) }) : t("👗 Wearing the {v1}!", { v1: t(item.name) }));
       return;
     }
 
     if (current.coins < item.price) {
-      showToast(`Not enough coins — the ${item.name} costs ${item.price}.`);
+      showToast(t("Not enough coins — the {v1} costs {v2}.", { v1: t(item.name), v2: item.price }));
       return;
     }
 
@@ -2506,7 +2982,7 @@ export default function App() {
     parkSceneRef.current?.dog.setAccessory(id);
     parkSceneRef.current?.setClothingState(nextOwned, id);
     confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
-    showToast(`👗 Bought & wearing the ${item.name}! (-${item.price} coins)`);
+    showToast(t("👗 Bought & wearing the {v1}! (-{v2} coins)", { v1: t(item.name), v2: item.price }));
   };
 
   // ---- Tool Store: buy the axe, then chop the woodpile ----
@@ -2514,7 +2990,7 @@ export default function App() {
     const current = statsRef.current;
     if ((current.ownedTools || []).includes("axe")) return;
     if (current.coins < cost) {
-      showToast("Not enough coins for the axe.");
+      showToast(t("Not enough coins for the axe."));
       return;
     }
     setStats((prev) => ({
@@ -2524,7 +3000,7 @@ export default function App() {
     }));
     parkSceneRef.current?.setHasAxe(true);
     setShowToolShop(false);
-    showToast("🪓 Bought the Lumberjack Axe! Chop the woodpile for coins.");
+    showToast(t("🪓 Bought the Lumberjack Axe! Chop the woodpile for coins."));
   };
 
   const handleChopLog = () => {
@@ -2534,7 +3010,7 @@ export default function App() {
       happiness: Math.min(100, prev.happiness + 2),
     }));
     confetti({ particleCount: 18, spread: 40, origin: { y: 0.6 } });
-    showToast("🪓 Chop! +12 coins · +2 Joy");
+    showToast(t("🪓 Chop! +12 coins · +2 Joy"));
   };
 
   // ---- The 4 NPC birthday presents on the Cake Store table ----
@@ -2564,7 +3040,7 @@ export default function App() {
       };
     });
     confetti({ particleCount: 90, spread: 80, origin: { y: 0.55 } });
-    showToast(`🎁 You opened a present: ${reward.label}!`);
+    showToast(t("🎁 You opened a present: {v1}!", { v1: t(reward.label) }));
   };
 
   // Leave the tabletop table entirely (close the menu AND any open game).
@@ -2575,7 +3051,7 @@ export default function App() {
 
   const handleBuyToy = (toy: "bone" | "duck" | "bear" | "ball", cost: number) => {
     if (cost > 0 && stats.coins < cost) {
-      showToast("Not enough coins!");
+      showToast(t("Not enough coins!"));
       return;
     }
     setStats((prev) => ({
@@ -2586,7 +3062,7 @@ export default function App() {
     if (parkSceneRef.current) {
       parkSceneRef.current.updateHouseToy(toy);
     }
-    showToast(`Placed ${toy} on the house rug!`);
+    showToast(t("Placed {v1} on the house rug!", { v1: t(toy) }));
   };
 
   // ===== Photo Mode: bake the filter + commemorative stamp into the shot =====
@@ -2616,7 +3092,7 @@ export default function App() {
               golden: "Golden Retriever", chocolate: "Chocolate Lab", husky: "Siberian Husky",
               dalmatian: "Dalmatian", corgi: "Pembroke Corgi",
             };
-            const stampText = `🐾 ${stats.name} • Lv ${stats.level} • ${breedNames[stats.breed]} • ${new Date().toLocaleDateString()}`;
+            const stampText = `🐾 ${stats.name} • Lv ${stats.level} • ${t(breedNames[stats.breed])} • ${new Date().toLocaleDateString()}`;
             const pad = Math.round(canvas.width * 0.025);
             const fontSize = Math.max(14, Math.round(canvas.width * 0.022));
             ctx.font = `900 ${fontSize}px sans-serif`;
@@ -2667,7 +3143,7 @@ export default function App() {
       }
       return next;
     });
-    showToast(`📸 Added to the Memory Album! (${photos.length + 1}/${MAX_ALBUM_PHOTOS})`);
+    showToast(t("📸 Added to the Memory Album! ({v1}/{v2})", { v1: photos.length + 1, v2: MAX_ALBUM_PHOTOS }));
   };
 
   // ===== Secret codes: found from chat — reward coins + collect the badge =====
@@ -2689,7 +3165,7 @@ export default function App() {
   const handleLinkAccount = async () => {
     const acc = await linkAccount();
     if (!acc) {
-      showToast("Account linking cancelled.");
+      showToast(t("Account linking cancelled."));
       return;
     }
     const alreadyLinked = !!stats.linkedAccount;
@@ -2709,11 +3185,11 @@ export default function App() {
       bumpLifetime("coinsEarned", 50);
       confetti({ particleCount: 90, spread: 80, origin: { y: 0.4 } });
       sound.playRewardFanfare();
-      showToast(`✅ Google account linked! +100 XP, +50 Coins — verified shield earned!`);
+      showToast(t("✅ Google account linked! +100 XP, +50 Coins — verified shield earned!", {  }));
       setAchTick((t) => t + 1);
     } else {
       setStats((prev) => ({ ...prev, linkedAccount: acc }));
-      showToast(`✅ Synced with ${acc.name}!`);
+      showToast(t("✅ Synced with {v1}!", { v1: acc.name }));
     }
   };
 
@@ -2721,7 +3197,7 @@ export default function App() {
     saveAccount(null);
     setAccount(null);
     setStats((prev) => ({ ...prev, linkedAccount: undefined }));
-    showToast("Account unlinked.");
+    showToast(t("Account unlinked."));
   };
 
   // ===== Bone Rush store refresh helper =====
@@ -2735,7 +3211,7 @@ export default function App() {
   const handleUseMedicine = (medicine: MedicineDef) => {
     const owned = stats.medicines?.[medicine.id] || 0;
     if (owned <= 0) {
-      showToast(`No ${medicine.name} in the cabinet — buy one first. 💊`);
+      showToast(t("No {v1} in the cabinet — buy one first. 💊", { v1: t(medicine.name) }));
       return;
     }
     const illness = getIllness(stats.illness);
@@ -2752,14 +3228,14 @@ export default function App() {
     stampInteraction();
     showToast(
       cures
-        ? `${medicine.emoji} ${medicine.name}! ${stats.name} is feeling better.`
-        : `${medicine.emoji} ${medicine.name} — health topped up.`
+        ? t("{v1} {v2}! {v3} is feeling better.", { v1: medicine.emoji, v2: t(medicine.name), v3: stats.name })
+        : t("{v1} {v2} — health topped up.", { v1: medicine.emoji, v2: t(medicine.name) })
     );
   };
 
   const handleBuyMedicine = (medicine: MedicineDef) => {
     if (stats.coins < medicine.cost) {
-      showToast(`Not enough coins for ${medicine.name} (${medicine.cost}c).`);
+      showToast(t("Not enough coins for {v1} ({v2}c).", { v1: t(medicine.name), v2: medicine.cost }));
       return;
     }
     setStats((prev) => ({
@@ -2768,7 +3244,7 @@ export default function App() {
       medicines: { ...(prev.medicines || {}), [medicine.id]: (prev.medicines?.[medicine.id] || 0) + 1 },
     }));
     sound.playButtonTap();
-    showToast(`Bought ${medicine.emoji} ${medicine.name} for ${medicine.cost}c.`);
+    showToast(t("Bought {v1} {v2} for {v3}c.", { v1: medicine.emoji, v2: t(medicine.name), v3: medicine.cost }));
   };
 
   /**
@@ -2786,7 +3262,36 @@ export default function App() {
     setStats((prev) => ({ ...prev, happiness: Math.min(100, prev.happiness + 6) }));
   };
 
+  /**
+   * Pause: close every overlay, drop out of photo/edit mode and lift the
+   * title screen back over the still-running park.
+   */
+  const handlePauseToTitle = () => {
+    sound.playButtonTap();
+    setPhotoMode(false);
+    setEditMode(false);
+    setShowDungeons(false);
+    setShowMultiplayerMenu(false);
+    setShowSettingsModal(false);
+    setShowMiniGameSelector(false);
+    setShowChatModal(false);
+    setShowAlbum(false);
+    setShowShopModal(false);
+    setShowSkillTree(false);
+    setShowTreatsTray(false);
+    setShowHealthPanel(false);
+    setStarted(false);
+    showToast(t("Paused — back to the title screen. 🐾"));
+  };
+
+  const handleOpenDungeonsFromGame = () => {
+    stampInteraction();
+    sound.playButtonTap();
+    setShowDungeons(true);
+  };
+
   return (
+    <I18nProvider language={language}>
     <div className="relative w-screen h-screen overflow-hidden bg-[#2d4734] font-sans">
       {/* 3D WebGL Canvas Mount Container */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing" />
@@ -2795,7 +3300,7 @@ export default function App() {
       <IrisTransition phase={irisPhase} />
 
       {/* Cartoon black-screen chunk loader (stairs, car rides to the City) */}
-      <CartoonTransition phase={cartoonPhase} label={cartoonLabel} />
+      <CartoonTransition phase={cartoonPhase} label={t(cartoonLabel)} />
 
 
       {/* Edit-mode touch controls (mobile friendly, no keyboard needed) */}
@@ -2806,6 +3311,23 @@ export default function App() {
           onMoveY={handleEditMoveY}
           onRotate={handleEditRotate}
           onDone={handleToggleEditMode}
+          inventory={viewMode === "park" ? [
+            {
+              id: "swing",
+              name: "Swing",
+              icon: "🪑",
+              owned: (stats.ownedPlayground || []).includes("swing"),
+              placed: !!parkSceneRef.current?.isPlaygroundItemPlaced("swing"),
+            },
+            {
+              id: "slide",
+              name: "Slide",
+              icon: "🛝",
+              owned: (stats.ownedPlayground || []).includes("slide"),
+              placed: !!parkSceneRef.current?.isPlaygroundItemPlaced("slide"),
+            },
+          ] : []}
+          onSpawn={(id) => handleSpawnPlaygroundItem(id as PlaygroundItemId)}
         />
       )}
 
@@ -2814,10 +3336,10 @@ export default function App() {
         <button
           onClick={() => setShowCookingModal(true)}
           className="absolute top-20 sm:top-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2 rounded-full bg-[#F50A26] hover:bg-[#C2081F] text-white text-xs sm:text-sm font-black shadow-2xl border-2 border-white/40 transition-all active:scale-95 cursor-pointer animate-pulse"
-          title="Soup is cooking — tap to open the pot"
+          title={t("Soup is cooking — tap to open the pot")}
         >
           <span className="text-base">🍲</span>
-          <span>{activeCookJob.recipeName} — {formatCookCountdown(cookMsLeft)}</span>
+          <span>{t(activeCookJob.recipeName)} — {formatCookCountdown(cookMsLeft)}</span>
         </button>
       )}
 
@@ -2826,10 +3348,10 @@ export default function App() {
         <button
           onClick={() => setShowReadyModal(true)}
           className="absolute top-20 sm:top-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2 rounded-full bg-[#F50A26] hover:bg-[#C2081F] text-white text-xs sm:text-sm font-black shadow-2xl border-2 border-yellow-300 transition-all active:scale-95 cursor-pointer animate-bounce"
-          title="Soup is ready — tap to reveal!"
+          title={t("Soup is ready — tap to reveal!")}
         >
           <span className="text-base">🍲</span>
-          <span>{readyMeal.recipeName} is ready! Tap me!</span>
+          <span>{t("{v1} is ready! Tap me!", { v1: t(readyMeal.recipeName) })}</span>
         </button>
       )}
 
@@ -2840,23 +3362,16 @@ export default function App() {
         </div>
       )}
 
+      {/* Quick links moved into the top HUD (news button lives beside Pause). */}
+
       {/* Birthday party banner: "HAPPY Birthday!" pill while the party is on */}
       {partyActive && !menuVisible && (
         <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2 rounded-full bg-[#db2777] border-2 border-pink-200/70 text-white font-black text-xs sm:text-sm shadow-2xl pointer-events-auto animate-in fade-in slide-in-from-bottom-4 duration-300">
           <span className="text-base">🎂</span>
           <span>
-            <span className="uppercase tracking-widest">HAPPY</span>
-            <span className="text-pink-100"> Birthday!</span>
+            <span className="uppercase tracking-widest">{t("HAPPY")}</span>
+            <span className="text-pink-100">{t(" Birthday!")}</span>
           </span>
-          {partyPreview && (
-            <button
-              onClick={handleEndBirthdayPreview}
-              className="ml-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[10px] font-bold cursor-pointer transition-colors"
-              title="End the party preview"
-            >
-              ✕ preview
-            </button>
-          )}
         </div>
       )}
 
@@ -2864,7 +3379,7 @@ export default function App() {
       {photoMode && !anyModalOpen && (
         <PhotoMode
           dogName={stats.name}
-          onExit={() => { setPhotoMode(false); showToast("Back to the game! 🐾"); }}
+          onExit={() => { setPhotoMode(false); showToast(t("Back to the game! 🐾")); }}
           onPose={(action) => parkSceneRef.current?.dog.setAction(action, 6.0)}
           onCapture={handlePhotoCapture}
           onCaptured={handlePhotoCaptured}
@@ -2912,6 +3427,9 @@ export default function App() {
           dogName={stats.name}
           equippedAccessory={stats.equippedAccessory}
           ownedAccessories={stats.ownedAccessories || []}
+          equippedOutfit={stats.equippedOutfit}
+          onPreviewOutfit={(id) => parkSceneRef.current?.dog.setOutfit(id)}
+          onConfirmOutfit={(id) => setStats((prev) => ({ ...prev, equippedOutfit: id }))}
           onPreview={handleWardrobePreview}
           onConfirm={handleWardrobeEquip}
           onClose={handleWardrobeClose}
@@ -2960,6 +3478,11 @@ export default function App() {
         onToggleLamp={handleToggleLamp}
         onTakeSnapshot={handleTakeSnapshot}
         onOpenAlbum={() => setShowAlbum(true)}
+        onOpenHappyCollection={() => {
+          sound.playButtonTap();
+          stampInteraction();
+          setShowHappyCollection(true);
+        }}
         albumCount={photos.length}
         weather={weather}
         onCycleWeather={handleCycleWeather}
@@ -2973,14 +3496,11 @@ export default function App() {
         onOpenArcade={handleOpenArcade}
         health={health}
         illnessId={stats.illness ?? null}
+        onPauseToTitle={handlePauseToTitle}
+        onOpenDungeons={handleOpenDungeonsFromGame}
       />}
 
-      {/* Daily Missions HUD — today's three tasks, progress + Claim */}
-      {!photoMode && !menuVisible && (
-        <div className="absolute left-3 top-[156px] sm:top-[168px] z-30 pointer-events-none">
-          <DailyMissionsHud onClaim={handleClaimMission} />
-        </div>
-      )}
+      {/* Daily Missions live on the park notice board — no on-screen HUD. */}
 
       {/* Canine Skill Tree Modal */}
       {showSkillTree && (
@@ -3035,11 +3555,11 @@ export default function App() {
             const scene = parkSceneRef.current;
             if (!scene) return;
             playCartoonTransition(
-              "Teleporting to the Galaxy Arcade... 🌌",
+              t("Teleporting to the Galaxy Arcade... 🌌"),
               () => {
                 scene.enterArcadeWorld(viewMode === "house" ? "upstairs" : "park");
               },
-              "🌌 Galaxy Arcade! Tap a machine to play — or the 🏠 HOME portal to leave!"
+              t("🌌 Galaxy Arcade! Tap a machine to play — or the 🏠 HOME portal to leave!")
             );
             setViewMode("arcade");
           }}
@@ -3071,7 +3591,7 @@ export default function App() {
               energy: Math.max(5, prev.energy - spent),
               happiness: Math.min(100, prev.happiness + 15),
             }));
-            showToast(`Agility complete! +${finalCoins} Coins, +${score} XP`);
+            showToast(t("Agility complete! +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: score }));
           }}
         />
       )}
@@ -3099,7 +3619,7 @@ export default function App() {
               energy: Math.max(0, prev.energy - spent),
               happiness: Math.min(100, prev.happiness + 18),
             }));
-            showToast(`Fetch complete! +${finalCoins} Coins, +${score} XP`);
+            showToast(t("Fetch complete! +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: score }));
           }}
         />
       )}
@@ -3146,7 +3666,8 @@ export default function App() {
               happiness: Math.min(100, prev.happiness + 18),
             }));
             setAchTick((t) => t + 1);
-            showToast(`🏎️ Race done! +${finalCoins} Coins, +${score} XP`);
+            notifyCampfireActivity();
+            showToast(t("🏎️ Race done! +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: score }));
           }}
         />
       )}
@@ -3175,7 +3696,8 @@ export default function App() {
             }));
             refreshBoneRush();
             setAchTick((t) => t + 1);
-            showToast(`Bone Rush complete! 🦴 +${score} bones banked, +${finalCoins} Coins`);
+            notifyCampfireActivity();
+            showToast(t("Bone Rush complete! 🦴 +{v1} bones banked, +{v2} Coins", { v1: score, v2: finalCoins }));
           }}
         />
       )}
@@ -3205,7 +3727,7 @@ export default function App() {
             }));
             refreshBoneRush();
             setAchTick((t) => t + 1);
-            showToast(`Paw Shuffle done! +${finalCoins} Coins, +${score * 5} XP`);
+            showToast(t("Paw Shuffle done! +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: score * 5 }));
           }}
         />
       )}
@@ -3228,7 +3750,10 @@ export default function App() {
               happiness: Math.min(100, prev.happiness + Math.min(25, 5 + coinsEarned / 4)),
             }));
             setAchTick((t) => t + 1);
-            showToast(`Dig complete! 🏺 +${finalCoins} Coins, +${xpEarned} XP${fossils ? `, 🦕 ${fossils} fossil${fossils > 1 ? "s" : ""}!` : ""}`);
+            showToast(
+              t("Dig complete! 🏺 +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: xpEarned }) +
+                (fossils ? t(" 🦕 {v1} fossil(s)!", { v1: fossils }) : "")
+            );
           }}
         />
       )}
@@ -3258,8 +3783,8 @@ export default function App() {
             setAchTick((t) => t + 1);
             showToast(
               foodId
-                ? `🛒 Shopping done! 5× ${ALL_INGREDIENTS.find((i) => i.id === foodId)?.name || "food"} added to your pantry!`
-                : `🛒 Shopping done! ${score}/10 — come back for the 5/10 reward!`
+                ? t("🛒 Shopping done! 5× {v1} added to your pantry!", { v1: t(ALL_INGREDIENTS.find((i) => i.id === foodId)?.name || "food") })
+                : t("🛒 Shopping done! {v1}/10 — come back for the 5/10 reward!", { v1: score })
             );
           }}
         />
@@ -3285,7 +3810,7 @@ export default function App() {
               happiness: Math.min(100, prev.happiness + 12),
             }));
             setAchTick((t) => t + 1);
-            showToast(`🏋️ Training complete! +${xp} XP, +${coins} Doggy Coins!`);
+            showToast(t("🏋️ Training complete! +{v1} XP, +{v2} Doggy Coins!", { v1: xp, v2: coins }));
           }}
         />
       )}
@@ -3307,7 +3832,77 @@ export default function App() {
               energy: Math.min(100, prev.energy + energyBoost),
               happiness: Math.min(100, prev.happiness + 20),
             }));
-            showToast(`Treat Catch complete! +${finalCoins} Coins, +${energyBoost}% Energy`);
+            showToast(t("Treat Catch complete! +{v1} Coins, +{v2}% Energy", { v1: finalCoins, v2: energyBoost }));
+          }}
+        />
+      )}
+
+      {/* Active Mini-Game: Trick Recall (Simon-says with the real dog) */}
+      {activeMiniGame === "trickRecall" && (
+        <TrickRecallMiniGame
+          dogName={stats.name}
+          onClose={() => setActiveMiniGame("none")}
+          onDogAction={(act) => parkSceneRef.current?.dog.setAction(act, 2.5)}
+          onGameComplete={(score, coinsEarned, energyUsed) => {
+            const finalCoins = Math.round(coinsEarned * (hasSkill("treasure_hunter") ? 1.5 : 1));
+            stampInteraction();
+            setStats((prev) => ({
+              ...prev,
+              coins: prev.coins + finalCoins,
+              xp: prev.xp + score,
+              energy: Math.max(5, prev.energy - energyUsed),
+              happiness: Math.min(100, prev.happiness + 12),
+            }));
+            showToast(t("Trick Recall complete! +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: score }));
+          }}
+        />
+      )}
+
+      {/* Active Mini-Game: Tug of War */}
+      {activeMiniGame === "tugOfWar" && (
+        <TugOfWarMiniGame
+          dogName={stats.name}
+          onClose={() => setActiveMiniGame("none")}
+          onGameComplete={(score, coinsEarned, energyUsed) => {
+            const finalCoins = Math.round(coinsEarned * (hasSkill("treasure_hunter") ? 1.5 : 1));
+            stampInteraction();
+            setStats((prev) => ({
+              ...prev,
+              coins: prev.coins + finalCoins,
+              xp: prev.xp + score,
+              energy: Math.max(5, prev.energy - energyUsed),
+              happiness: Math.min(100, prev.happiness + 14),
+            }));
+            showToast(t("Tug of War complete! +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: score }));
+          }}
+        />
+      )}
+
+      {/* Active Mini-Game: Garden Match (match-3 puzzle, goals + power-ups) */}
+      {activeMiniGame === "gardenMatch" && (
+        <GardenMatchMiniGame
+          dogName={stats.name}
+          onClose={() => setActiveMiniGame("none")}
+          onGameComplete={(score, coinsEarned, energyUsed) => {
+            const finalCoins = Math.round(coinsEarned * (hasSkill("treasure_hunter") ? 1.5 : 1));
+            stampInteraction();
+            logDayEvent("miniGames", `Garden Match: ${score} pts`);
+            if (score >= 300) {
+              bumpLifetime("wins", 1);
+              logDayEvent("wins", "Cleared a Garden Match level!");
+            }
+            bumpLifetime("coinsEarned", finalCoins);
+            setStats((prev) => ({
+              ...prev,
+              coins: prev.coins + finalCoins,
+              xp: prev.xp + Math.round(score / 2),
+              energy: Math.max(5, prev.energy - energyUsed),
+              happiness: Math.min(100, prev.happiness + 14),
+            }));
+            refreshBoneRush();
+            setAchTick((t) => t + 1);
+            notifyCampfireActivity();
+            showToast(t("🌿 Garden Match! +{v1} Coins, +{v2} XP", { v1: finalCoins, v2: Math.round(score / 2) }));
           }}
         />
       )}
@@ -3323,6 +3918,8 @@ export default function App() {
           stats={stats}
           account={account}
           holiday={holiday}
+          language={language}
+          onSelectLanguage={handleSelectLanguage}
           onUpdateTimeOfDay={(newTime: TimeOfDay) => {
             setTimeOfDay(newTime);
             sound.setNightMode(newTime === "night");
@@ -3399,6 +3996,17 @@ export default function App() {
         />
       )}
 
+      {/* City Shop counter: rotating 3D preview + buy a Swing or Slide */}
+      {showPlaygroundShop && (
+        <PlaygroundShopModal
+          coins={stats.coins}
+          itemId={playgroundShopItem}
+          owned={stats.ownedPlayground || []}
+          onBuy={handleBuyPlaygroundItem}
+          onClose={() => setShowPlaygroundShop(false)}
+        />
+      )}
+
       {/* Kitchen Cooking Modal: pyramid pot (2 top + 3 bottom) + 2:00 countdown */}
       {showCookingModal && (
         <CookingModal
@@ -3425,6 +4033,14 @@ export default function App() {
         />
       )}
 
+      {/* Happy Collection: 100 3D dog cards, hourly packs and QR trading */}
+      {showHappyCollection && (
+        <HappyCollectionModal
+          dogName={stats.name}
+          onClose={() => setShowHappyCollection(false)}
+        />
+      )}
+
       {/* Birthday Cake Salon: Chef Biscuit saves the big day (month + day, no year) */}
       {showBirthdaySalon && !menuVisible && (
         <BirthdaySalonModal
@@ -3443,6 +4059,69 @@ export default function App() {
           parkedLot={parkSceneRef.current?.getParkedLot()}
           onPick={handleSatNavPick}
           onCancel={handleSatNavCancel}
+        />
+      )}
+
+      {/* Racing Cars ticket shop on Boutique Row */}
+      {showRacingTickets && !menuVisible && (
+        <RacingTicketModal
+          coins={stats.coins}
+          tickets={stats.racingTickets || 0}
+          onBuy={handleBuyRacingTicket}
+          onClose={() => setShowRacingTickets(false)}
+        />
+      )}
+
+      {/* Airport: green Yes / green No confirmation */}
+      {showAirportConfirm && !menuVisible && (
+        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-3xl border-2 border-emerald-400/40 bg-[#0b1712] p-6 text-center shadow-2xl text-white">
+            <div className="text-5xl mb-3">✈️</div>
+            <h2 className="text-2xl font-black mb-1">{t("Go to the Airport?")}</h2>
+            <p className="text-sm text-white/60 mb-6">{t("Happy will drive there and park deep under the shop.")}</p>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={handleAirportConfirmNo}
+                className="flex-1 py-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-700 hover:brightness-110 font-black text-lg border-2 border-emerald-300/40"
+              >
+                {t("No, stay here")}
+              </button>
+              <button
+                onClick={handleAirportConfirmYes}
+                className="flex-1 py-4 rounded-2xl bg-gradient-to-r from-green-500 to-emerald-500 hover:brightness-110 font-black text-lg border-2 border-green-300/50 shadow-lg"
+              >
+                {t("Yes, let's go!")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Airport → Racing Car Island: self-contained 3D story + island */}
+      {airportAdventure !== null && !menuVisible && (
+        <AirportAdventure
+          dogBreed={stats.breed}
+          dogName={stats.name}
+          startPhase={airportAdventure}
+          mpClient={mpClientRef.current}
+          mpMembers={(mpSnapshot?.members ?? [])
+            .filter((m) => m.id !== mpYouId)
+            .map((m) => ({ id: m.id, dogName: m.dogName || m.name }))}
+          groupTrackVote={mpRaceVote}
+          racingTickets={stats.racingTickets || 0}
+          onUseTicket={handleUseRacingTicket}
+          onExit={(where) => {
+            setAirportAdventure(null);
+            if (where === "home") {
+              setViewMode("park");
+              setHouseRoom("living");
+              showToast(t("🏡 Happy made it home safe and sound!"));
+            } else {
+              setViewMode("city");
+              showToast(t("✈️ Back at the airport terminal!"));
+            }
+          }}
+          onRaceComplete={handleIslandRaceComplete}
         />
       )}
 
@@ -3517,6 +4196,108 @@ export default function App() {
         />
       )}
 
+      {/* ===== Happy & Dungeons: self-contained turn-based crawl ===== */}
+      {showDungeons && (
+        <DungeonAdventure
+          dogName={stats.name}
+          dogBreed={stats.breed}
+          collarColor={stats.collarColor}
+          level={stats.level}
+          onExit={() => {
+            sound.playButtonTap();
+            setShowDungeons(false);
+          }}
+          onRewards={(earnedCoins, earnedXp) => {
+            if (!earnedCoins && !earnedXp) return;
+            setStats((prev) => {
+              const nextXp = prev.xp + earnedXp;
+              return {
+                ...prev,
+                coins: prev.coins + earnedCoins,
+                xp: nextXp,
+                level: levelFromXp(nextXp),
+                happiness: Math.min(100, prev.happiness + 10),
+                lastInteractionAt: Date.now(),
+              };
+            });
+            setAchTick((t) => t + 1);
+            showToast(t("🏰 Dungeon run! +{v1} coins, +{v2} XP", { v1: earnedCoins, v2: earnedXp }));
+            sound.playRewardFanfare();
+          }}
+          onFlightReward={(coins, accessoryId) => {
+            setStats((prev) => {
+              const owned = prev.ownedAccessories || [];
+              return {
+                ...prev,
+                coins: prev.coins + coins,
+                ownedAccessories: owned.includes(accessoryId) ? owned : [...owned, accessoryId],
+                equippedAccessory: accessoryId,
+                lastInteractionAt: Date.now(),
+              };
+            });
+            parkSceneRef.current?.dog.setAccessory(accessoryId);
+            setAchTick((t) => t + 1);
+            showToast(t("🛡️ Hero Shield unlocked! +{v1} coins — wear it in the park!", { v1: coins }));
+            sound.playRewardFanfare();
+          }}
+        />
+      )}
+
+      {/* ===== Advent calendar (tap the Christmas tree in the park) ===== */}
+      {showAdvent && !menuVisible && (
+        <AdventCalendarModal
+          dogName={stats.name}
+          onReward={handleAdventReward}
+          onClose={() => setShowAdvent(false)}
+        />
+      )}
+
+      {/* ===== Happy News — the town newspaper ===== */}
+      {showNews && !menuVisible && (
+        <HappyNewsModal
+          context={{
+            dogName: stats.name,
+            level: stats.level,
+            coins: stats.coins,
+            holiday,
+            streakDays,
+            badges: (stats.earnedBadges || []).length,
+            bestDungeonFloor: Number(localStorage.getItem("doghouse_dungeon_best_v1") || 0),
+            adventOpened: readAdvent().opened.length,
+          }}
+          onClose={() => setShowNews(false)}
+        />
+      )}
+
+      {/* ===== City Hall flag: Happy asks what to do ===== */}
+      {showFlagQuestion && !menuVisible && (
+        <FlagQuestionModal
+          dogName={stats.name}
+          onPlay={() => setShowMiniGameSelector(true)}
+          onTownHall={() => {
+            playCartoonTransition(t("Entering the Town Hall... 🏛️"), () => {
+              parkSceneRef.current?.enterTownHall();
+              setViewMode("townhall");
+            });
+          }}
+          onPark={() => {
+            playCartoonTransition(t("Heading to the park... 🌳"), () => {
+              parkSceneRef.current?.exitCityInstant();
+              setViewMode("park");
+            });
+          }}
+          onChat={() => {
+            stampInteraction();
+            setShowChatModal(true);
+          }}
+          onClose={() => setShowFlagQuestion(false)}
+        />
+      )}
+
+      {showCampfireStatus && !menuVisible && (
+        <CampfireStatusModal dogName={stats.name} onClose={() => setShowCampfireStatus(false)} />
+      )}
+
       {/* ===== Title screen: "Happy" + splashes + Start + Settings ===== */}
       {menuVisible && (
         <MainMenu
@@ -3529,6 +4310,11 @@ export default function App() {
           onOpenSettings={() => {
             sound.playButtonTap();
             setShowLanguagePicker(true);
+          }}
+          onOpenDungeons={() => {
+            sound.playButtonTap();
+            setStarted(true);
+            setShowDungeons(true);
           }}
         />
       )}
@@ -3642,37 +4428,67 @@ export default function App() {
       )}
 
       {/* The little path machine: Multiplayer group menu (design-only for now) */}
+      {/* Incoming "wants to play a race car match" invitation */}
+      {raceInvite && !menuVisible && (
+        <div className="fixed inset-0 z-[86] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-3xl border-2 border-yellow-300/50 bg-[#0b1220] p-6 text-center text-white shadow-2xl">
+            <div className="text-4xl mb-2">🏁</div>
+            <h2 className="text-xl font-black mb-2">{t("Race car invitation!")}</h2>
+            <p className="text-sm leading-relaxed text-white/80">“{raceInvite.payload.message}”</p>
+            <p className="mt-1 text-xs text-yellow-300">
+              — {mpSnapshot?.members.find((m) => m.id === raceInvite.from)?.dogName ?? t("a friend")}
+            </p>
+            <div className="mt-5 flex gap-3">
+              <button
+                onClick={() => {
+                  mpClientRef.current?.respondToRaceInvite(raceInvite.from, false, stats.name);
+                  setRaceInvite(null);
+                }}
+                className="flex-1 py-3 rounded-2xl bg-white/10 hover:bg-white/20 font-bold"
+              >
+                {t("Not now")}
+              </button>
+              <button
+                onClick={() => {
+                  mpClientRef.current?.respondToRaceInvite(raceInvite.from, true, stats.name);
+                  setRaceInvite(null);
+                  setShowMultiplayerMenu(true);
+                  showToast(t("🏁 Race invitation accepted — pick a track together!"));
+                }}
+                className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-green-600 font-black"
+              >
+                {t("Let's race!")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showMultiplayerMenu && (
         <MultiplayerManager
-          stage="menu"
-          snapshot={null}
-          youId={null}
+          stage={mpStage}
+          snapshot={mpSnapshot}
+          youId={mpYouId}
           error={mpMenuError}
-          searchingCode={null}
+          searchingCode={mpSearchingCode}
           overlayVisible={false}
-          showMembers={false}
-          showScoreboard={false}
-          onCreate={() => {
-            // No real servers yet: never spawn preview convoy cars. Happy
-            // explains it in his own voice instead.
-            setMpMenuError(
-              '🐾 Happy says: "Servers aren\'t online yet — I\'ll tell you when a group can be made!"'
-            );
+          showMembers={mpShowMembers}
+          showScoreboard={mpShowScoreboard}
+          onCreate={handleMpCreate}
+          onJoin={handleMpJoin}
+          onCancelSearch={() => {
+            setMpStage("menu");
+            setMpMenuError(null);
           }}
-          onJoin={() => {
-            setMpMenuError(
-              '🐾 Happy says: "Servers aren\'t online yet — I\'ll tell you when you can join a group!"'
-            );
-          }}
-          onCancelSearch={() => setMpMenuError(null)}
-          onLeave={() => setShowMultiplayerMenu(false)}
-          onStartExpedition={() => {}}
-          onEnterWorld={() => {}}
+          onLeave={handleMpLeave}
+          onStartExpedition={() => mpClientRef.current?.startExpedition()}
+          onEnterWorld={() => setShowMultiplayerMenu(false)}
           onCloseMenu={() => setShowMultiplayerMenu(false)}
-          onToggleMembers={() => {}}
-          onToggleScoreboard={() => {}}
+          onToggleMembers={() => setMpShowMembers((v) => !v)}
+          onToggleScoreboard={() => setMpShowScoreboard((v) => !v)}
         />
       )}
     </div>
+    </I18nProvider>
   );
 }

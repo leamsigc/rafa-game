@@ -1,12 +1,18 @@
 import React, { useState } from "react";
 import { X, Shirt, Check, Sparkles, Eye } from "lucide-react";
 import { HEAD_ACCESSORIES } from "../tabletop/tabletopData";
+import { CLOTHING_CATALOG } from "../clothing/clothingData";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface WardrobeModalProps {
   dogName: string;
   equippedAccessory?: string;
   ownedAccessories: string[];
+  /** Body outfits are a separate layer and can be worn with a hat. */
+  equippedOutfit?: string;
+  onPreviewOutfit?: (outfitId: string | undefined) => void;
+  onConfirmOutfit?: (outfitId: string | undefined) => void;
   /** Live 3D preview — the real Happy dog (in the scene) dons the hat. */
   onPreview: (accessoryId: string | undefined) => void;
   /** Commit: save + wear it. */
@@ -25,15 +31,30 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
   dogName,
   equippedAccessory,
   ownedAccessories,
+  equippedOutfit,
+  onPreviewOutfit,
+  onConfirmOutfit,
   onPreview,
   onConfirm,
   onClose,
 }) => {
+  const t = useT();
   const ownedHats = HEAD_ACCESSORIES.filter((h) => ownedAccessories.includes(h.id));
   const startsWithHat = equippedAccessory && HEAD_ACCESSORIES.some((h) => h.id === equippedAccessory);
   const [selected, setSelected] = useState<string | undefined>(
     startsWithHat ? equippedAccessory : "none"
   );
+  const ownedOutfits = CLOTHING_CATALOG.filter(
+    (c) => c.category === "body" && ownedAccessories.includes(c.id)
+  );
+  const [selectedOutfit, setSelectedOutfit] = useState<string | undefined>(
+    equippedOutfit && ownedOutfits.some((o) => o.id === equippedOutfit) ? equippedOutfit : "none"
+  );
+
+  const chooseOutfit = (id: string) => {
+    setSelectedOutfit(id);
+    onPreviewOutfit?.(id === "none" ? undefined : id);
+  };
 
   const choose = (id: string) => {
     setSelected(id);
@@ -52,7 +73,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
       <button
         onClick={onClose}
         className="absolute top-4 right-9 z-10 p-2 rounded-xl bg-black/40 hover:bg-black/60 text-white transition-colors cursor-pointer pointer-events-auto"
-        aria-label="Step out of the closet"
+        aria-label={t("Step out of the closet")}
       >
         <X className="w-5 h-5" />
       </button>
@@ -60,10 +81,10 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
       {/* Title (left) */}
       <div className="absolute top-5 left-9 max-w-[46%]">
         <h2 className="text-white font-black text-lg flex items-center gap-2 drop-shadow">
-          <Sparkles className="w-5 h-5" /> {dogName}'s Wardrobe
+          <Sparkles className="w-5 h-5" /> {t("{name}'s Wardrobe", { name: dogName })}
         </h2>
         <p className="text-white/75 text-xs font-bold mt-1 flex items-center gap-1.5">
-          <Eye className="w-3.5 h-3.5" /> Tap a hat — he tries it on live!
+          <Eye className="w-3.5 h-3.5" /> {t("Tap a hat — he tries it on live!")}
         </p>
       </div>
 
@@ -72,7 +93,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
         <div className="h-1 w-full bg-[#94a3b8] rounded-full mb-3" />
         {ownedHats.length === 0 && (
           <p className="text-white/90 text-xs font-bold bg-black/30 rounded-xl px-3 py-2 mb-2">
-            No hats yet. Grab a Witch Hat on Halloween 🎃 or buy some in the Shop.
+            {t("No hats yet. Grab a Witch Hat on Halloween 🎃 or buy some in the Shop.")}
           </p>
         )}
         <div className="flex flex-col gap-2.5 max-h-[52vh] overflow-y-auto no-scrollbar pr-1">
@@ -87,7 +108,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
                 }`}
               >
                 <span className="text-3xl">{hat.icon}</span>
-                <span className="font-black text-sm text-white">{hat.name}</span>
+                <span className="font-black text-sm text-white">{t(hat.name)}</span>
                 {active && <Check className="w-4 h-4 text-[#f59e0b] ml-auto" />}
               </button>
             );
@@ -100,16 +121,50 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
               }`}
             >
               <span className="text-3xl">🚫</span>
-              <span className="font-black text-sm text-white">No hat</span>
+              <span className="font-black text-sm text-white">{t("No hat")}</span>
               {selected === "none" && <Check className="w-4 h-4 text-[#f59e0b] ml-auto" />}
             </button>
           )}
         </div>
+        {ownedOutfits.length > 0 && (
+          <div className="mt-3 border-t border-white/25 pt-2">
+            <p className="text-[10px] font-black uppercase tracking-widest text-white/70 mb-1.5">{t("Outfits (over the body)")}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {ownedOutfits.map((o) => (
+                <button
+                  key={o.id}
+                  onClick={() => chooseOutfit(o.id)}
+                  className={`flex items-center gap-1 rounded-xl border-2 px-2 py-1.5 text-[11px] font-black transition-all cursor-pointer ${
+                    selectedOutfit === o.id
+                      ? "bg-white border-[#fbbf24] text-[#3b2410] scale-105"
+                      : "bg-white/20 border-white/25 text-white hover:bg-white/35"
+                  }`}
+                >
+                  <span className="text-lg">{o.icon}</span> {t(o.name)}
+                </button>
+              ))}
+              <button
+                onClick={() => chooseOutfit("none")}
+                className={`rounded-xl border-2 px-2 py-1.5 text-[11px] font-black transition-all cursor-pointer ${
+                  selectedOutfit === "none"
+                    ? "bg-white border-[#fbbf24] text-[#3b2410]"
+                    : "bg-white/20 border-white/25 text-white hover:bg-white/35"
+                }`}
+              >
+                🚫 {t("No outfit")}
+              </button>
+            </div>
+          </div>
+        )}
         <button
-          onClick={() => { sound.playRewardFanfare(); onConfirm(selected === "none" ? undefined : selected); }}
+          onClick={() => {
+            sound.playRewardFanfare();
+            onConfirm(selected === "none" ? undefined : selected);
+            onConfirmOutfit?.(selectedOutfit === "none" ? undefined : selectedOutfit);
+          }}
           className="mt-4 w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#fbbf24] hover:bg-[#f59e0b] active:scale-95 text-[#3b2410] font-black text-sm shadow-xl transition-all cursor-pointer"
         >
-          <Shirt className="w-4 h-4" /> Wear this look
+          <Shirt className="w-4 h-4" /> {t("Wear this look")}
         </button>
       </div>
     </div>

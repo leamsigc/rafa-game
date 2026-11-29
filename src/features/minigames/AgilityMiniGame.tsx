@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Play, RotateCcw, Award, Zap, ArrowUp, X } from "lucide-react";
 import confetti from "canvas-confetti";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface AgilityMiniGameProps {
   dogName: string;
@@ -23,6 +24,7 @@ export const AgilityMiniGame: React.FC<AgilityMiniGameProps> = ({
   onClose,
   onGameComplete,
 }) => {
+  const t = useT();
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [gameOver, setGameOver] = useState<boolean>(false);
   const [score, setScore] = useState<number>(0);
@@ -234,15 +236,15 @@ export const AgilityMiniGame: React.FC<AgilityMiniGameProps> = ({
               🏃‍♂️
             </div>
             <div>
-              <h2 className="text-lg font-black text-white tracking-tight">Agility Park Dash</h2>
-              <p className="text-xs text-[#F2E8CF]/80">Time your jumps over hurdles with {dogName}!</p>
+              <h2 className="text-lg font-black text-white tracking-tight">{t("Agility Park Dash")}</h2>
+              <p className="text-xs text-[#F2E8CF]/80">{t("Time your jumps over hurdles with {dog}!", { dog: dogName })}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-1.5 px-3 py-1 bg-[#A7C957]/30 border border-[#6A994E]/40 rounded-full text-xs font-bold text-[#F2E8CF]">
               <Zap className="w-3.5 h-3.5 text-[#A7C957]" />
-              <span>Energy: {dogEnergy}%</span>
+              <span>{t("Energy: {n}%", { n: dogEnergy })}</span>
             </div>
             <button
               onClick={onClose}
@@ -329,15 +331,15 @@ export const AgilityMiniGame: React.FC<AgilityMiniGameProps> = ({
           {isPlaying && (
             <div className="absolute top-4 left-4 right-4 flex items-center justify-between text-[#386641] font-black drop-shadow">
               <div className="bg-[#F2E8CF]/90 border border-[#386641]/15 backdrop-blur px-3 py-1 rounded-full text-sm">
-                Score: <span className="text-[#386641]">{score}</span>
+                {t("Score:")} <span className="text-[#386641]">{score}</span>
               </div>
               {combo > 1 && (
                 <div className="bg-[#A7C957] text-[#386641] font-black px-3 py-1 rounded-full text-xs animate-pulse shadow-xs">
-                  Combo x{combo}!
+                  {t("Combo x{combo}!", { combo })}
                 </div>
               )}
               <div className="bg-[#F2E8CF]/90 border border-[#386641]/15 backdrop-blur px-3 py-1 rounded-full text-sm">
-                Distance: {Math.floor(distanceRan / 10)}m
+                {t("Distance: {m}m", { m: Math.floor(distanceRan / 10) })}
               </div>
             </div>
           )}
@@ -345,16 +347,16 @@ export const AgilityMiniGame: React.FC<AgilityMiniGameProps> = ({
           {/* Start Screen Prompt */}
           {!isPlaying && !gameOver && (
             <div className="absolute inset-0 bg-[#386641]/60 backdrop-blur-xs flex flex-col items-center justify-center text-center p-6">
-              <h3 className="text-2xl font-black text-[#F2E8CF] mb-2">Agility Park Run</h3>
+              <h3 className="text-2xl font-black text-[#F2E8CF] mb-2">{t("Agility Park Run")}</h3>
               <p className="text-sm text-[#F2E8CF]/90 max-w-sm mb-5">
-                Press <strong>Spacebar</strong> or tap <strong>JUMP</strong> to leap over hurdles and agility hoops!
+                {t("Press")} <strong>Spacebar</strong> {t("or tap")} <strong>{t("JUMP")}</strong> {t("to leap over hurdles and agility hoops!")}
               </p>
               <button
                 onClick={startGame}
                 className="px-6 py-3 bg-[#A7C957] hover:bg-[#97b949] text-[#386641] font-black rounded-xl shadow-lg flex items-center gap-2 text-base transition-transform active:scale-95 cursor-pointer"
               >
                 <Play className="w-5 h-5 fill-current" />
-                Start Agility Run
+                {t("Start Agility Run")}
               </button>
             </div>
           )}
@@ -363,10 +365,10 @@ export const AgilityMiniGame: React.FC<AgilityMiniGameProps> = ({
           {gameOver && (
             <div className="absolute inset-0 bg-[#386641]/75 backdrop-blur-sm flex flex-col items-center justify-center text-center p-6">
               <div className="text-4xl mb-2">🏁</div>
-              <h3 className="text-xl font-black text-white mb-1">Great Run, {dogName}!</h3>
-              <p className="text-2xl font-black text-[#A7C957] mb-1">{score} Points</p>
+              <h3 className="text-xl font-black text-white mb-1">{t("Great Run, {dog}!", { dog: dogName })}</h3>
+              <p className="text-2xl font-black text-[#A7C957] mb-1">{t("{score} Points", { score })}</p>
               <p className="text-xs text-[#F2E8CF]/90 mb-4">
-                Earned +{Math.max(5, Math.floor(score / 35))} Treat Coins!
+                {t("Earned +{coins} Treat Coins!", { coins: Math.max(5, Math.floor(score / 35)) })}
               </p>
               <div className="flex gap-3">
                 <button
@@ -374,13 +376,13 @@ export const AgilityMiniGame: React.FC<AgilityMiniGameProps> = ({
                   className="px-4 py-2 bg-[#A7C957] hover:bg-[#97b949] text-[#386641] font-black rounded-xl flex items-center gap-2 text-sm transition-transform active:scale-95 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  Play Again
+                  {t("Play Again")}
                 </button>
                 <button
                   onClick={onClose}
                   className="px-4 py-2 bg-[#F2E8CF] hover:bg-white text-[#386641] font-bold rounded-xl text-sm transition-colors cursor-pointer"
                 >
-                  Return to Park
+                  {t("Return to Park")}
                 </button>
               </div>
             </div>
@@ -390,7 +392,7 @@ export const AgilityMiniGame: React.FC<AgilityMiniGameProps> = ({
         {/* Footer & Mobile Controls */}
         <div className="p-4 bg-[#F2E8CF] border-t border-[#386641]/15 flex items-center justify-between">
           <div className="text-xs text-[#386641]/80 hidden sm:block font-medium">
-            Controls: <strong>Spacebar</strong> or <strong>Up Arrow</strong> to Jump
+            {t("Controls:")} <strong>Spacebar</strong> {t("or")} <strong>Up Arrow</strong> {t("to Jump")}
           </div>
           {isPlaying && (
             <button
@@ -398,7 +400,7 @@ export const AgilityMiniGame: React.FC<AgilityMiniGameProps> = ({
               className="w-full sm:w-auto px-8 py-3 bg-[#386641] hover:bg-[#2c5234] active:bg-[#224028] text-[#F2E8CF] font-black rounded-xl flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-95 cursor-pointer"
             >
               <ArrowUp className="w-5 h-5" />
-              TAP TO JUMP
+              {t("TAP TO JUMP")}
             </button>
           )}
         </div>

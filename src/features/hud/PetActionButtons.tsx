@@ -29,11 +29,14 @@ import {
   ChevronDown,
   Aperture,
   Images,
+  Layers,
   Focus,
   BookOpen,
   Flame,
   Activity,
   Milk,
+  Pause,
+  Swords,
 } from "lucide-react";
 import { DogAction, HolidayId, PetStats, HouseRoom, HouseViewMode } from "../../types/pet";
 import { DogEmotion, getEmotionMeta } from "../emotions/emotion";
@@ -43,6 +46,7 @@ import dogAvatar from "../../assets/images/dog_avatar_1788547305164.jpg";
 import { SKILL_NODES } from "../skills/skillTreeData";
 import { getBadge } from "../achievements/badgeCaseData";
 import { getIllness, healthBandColor } from "../health/healthData";
+import { useT } from "../i18n/I18nContext";
 
 interface PetActionButtonsProps {
   stats: PetStats;
@@ -77,6 +81,8 @@ interface PetActionButtonsProps {
   onTakeSnapshot?: () => void;
   onOpenAlbum?: () => void;
   albumCount?: number;
+  /** Happy Collection: 100 collectible 3D dog cards + hourly packs + QR trades. */
+  onOpenHappyCollection?: () => void;
   weather?: WeatherType;
   onCycleWeather?: () => void;
   /** Festive season — the weather widget shows holiday icons (❄️ at Christmas...). */
@@ -95,6 +101,10 @@ interface PetActionButtonsProps {
   onOpenArcade?: () => void;
   health?: number;
   illnessId?: string | null;
+  /** Leave the game and return to the title screen. */
+  onPauseToTitle?: () => void;
+  /** Jump straight into Happy & Dungeons from the overworld. */
+  onOpenDungeons?: () => void;
 }
 
 interface TrickItem {
@@ -116,6 +126,10 @@ const ALL_TRICKS: TrickItem[] = [
   { action: "zoomies", label: "Zoomies", icon: "⚡", energyCost: 10, skillId: "park_zoomies" },
   { action: "howl", label: "Heartfelt Awoo", icon: "🎶", energyCost: 4, skillId: "musical_howl" },
   { action: "handshake", label: "Give Paw", icon: "✋", energyCost: 4, skillId: "handshake_paw" },
+  { action: "wave", label: "Wave Hello", icon: "👋", energyCost: 3 },
+  { action: "beg", label: "Beg for Treats", icon: "🥺", energyCost: 4 },
+  { action: "playdead", label: "Play Dead", icon: "💀", energyCost: 7 },
+  { action: "yawn", label: "Big Yawn", icon: "😴", energyCost: 1 },
   { action: "rest", label: "Take Nap", icon: "💤", energyCost: -20 }, // restores energy
 ];
 
@@ -152,6 +166,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
   onTakeSnapshot,
   onOpenAlbum,
   albumCount = 0,
+  onOpenHappyCollection,
   weather = "sunny",
   onCycleWeather,
   holiday = "none",
@@ -164,7 +179,10 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
   onOpenArcade,
   health = 100,
   illnessId = null,
+  onPauseToTitle,
+  onOpenDungeons,
 }) => {
+  const t = useT();
   const unlockedSet = new Set(stats.unlockedSkills || []);
   const pinnedBadge = stats.pinnedBadge ? getBadge(stats.pinnedBadge) : undefined;
   const isHouse = viewMode === "house";
@@ -172,30 +190,33 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
   const isArcade = viewMode === "arcade";
   const isCakeStore = viewMode === "cakestore";
   const isCafe = viewMode === "cafe";
-  const isAway = isCity || isArcade || isCakeStore || isCafe; // away-from-home worlds
+  const isPlaygroundShop = viewMode === "playgroundshop";
+  const isAway = isCity || isArcade || isCakeStore || isCafe || isPlaygroundShop; // away-from-home worlds
   const isKitchen = isHouse && houseRoom === "kitchen";
   const isHallway = isHouse && houseRoom === "hallway";
   const isBathroom = isHouse && houseRoom === "bathroom";
   const isBedroom = isHouse && houseRoom === "upstairs";
   const roomLabel = isCakeStore
-    ? "🎂 Cake Store"
+    ? "🎂 " + t("Cake Store")
     : isCafe
-    ? "☕ Café"
+    ? "☕ " + t("Café")
+    : isPlaygroundShop
+    ? "🛝 " + t("Shop")
     : isArcade
-    ? "🌌 Galaxy Arcade"
+    ? "🌌 " + t("Galaxy Arcade")
     : isCity
-    ? "🏙️ City Park"
+    ? "🏙️ " + t("City Park")
     : !isHouse
-    ? "🌳 Park"
+    ? "🌳 " + t("Park")
     : houseRoom === "kitchen"
-      ? "🍳 Kitchen"
+      ? "🍳 " + t("Kitchen")
       : houseRoom === "hallway"
-        ? "🚪 Hallway"
+        ? "🚪 " + t("Hallway")
         : houseRoom === "upstairs"
-          ? "🛏️ Upstairs"
+          ? "🛏️ " + t("Upstairs")
           : houseRoom === "bathroom"
-            ? "🛁 Bathroom"
-            : "🛋️ Living Room";
+            ? "🛁 " + t("Bathroom")
+            : "🛋️ " + t("Living Room");
 
   // Mobile-friendly collapsible panels: little arrows hide/show each
   // control group (top, tricks, bottom). Tap ▼ to slide down, ▲ to bring up.
@@ -214,14 +235,14 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
       {/* Top HUD: Vitality, Skills Level & Environment Settings */}
       {topHidden ? (
         <div className="flex justify-center pointer-events-auto">
-          <button className={arrowBtn} onClick={() => setTopHidden(false)} aria-label="Show top controls" title="Show stats & settings">
+          <button className={arrowBtn} onClick={() => setTopHidden(false)} aria-label={t("Show top controls")} title={t("Show stats & settings")}>
             <ChevronDown className="w-5 h-5" />
           </button>
         </div>
       ) : (
       <div className="flex items-start justify-between gap-2 pointer-events-auto">
         <div className="flex flex-col gap-1.5">
-          <button className={`${arrowBtn} self-start !min-w-[32px] !min-h-[32px] !p-1.5`} onClick={() => setTopHidden(true)} aria-label="Hide top controls" title="Hide stats (tap ▼ to bring back)">
+          <button className={`${arrowBtn} self-start !min-w-[32px] !min-h-[32px] !p-1.5`} onClick={() => setTopHidden(true)} aria-label={t("Hide top controls")} title={t("Hide stats (tap ▼ to bring back)")}>
             <ChevronUp className="w-4 h-4" />
           </button>
         {/* Left: Pet profile & status meters */}
@@ -229,7 +250,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {/* Avatar button */}
           <button
             onClick={() => onOpenSettings("pet")}
-            title="Open Pet Styling & Settings"
+            title={t("Open Pet Styling & Settings")}
             className="relative group shrink-0 cursor-pointer"
           >
             <img
@@ -248,15 +269,15 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 truncate">
                 <h1 className="text-sm font-black text-[#386641] truncate">{stats.name}</h1>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#A7C957]/40 text-[#386641] border border-[#6A994E]/30">
-                  Lvl {stats.level}
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#A7C957]/40 text-[#386641] border border-[#6A994E]/30">
+                  {t("Lvl")} {stats.level}
                 </span>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
                   {roomLabel}
                 </span>
                 {pinnedBadge && (
                   <span
-                    title={`Showcase badge: ${pinnedBadge.name} — ${pinnedBadge.description}`}
+                    title={t("Showcase badge: {name} — {description}", { name: pinnedBadge.name, description: pinnedBadge.description })}
                     className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#386641]/10 text-[#386641] border border-[#386641]/20 flex items-center gap-0.5 shrink-0"
                   >
                     <span>{pinnedBadge.icon}</span>
@@ -267,7 +288,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               <div className="mt-1 flex items-center gap-1.5">
                 {streakDays >= 2 && (
                   <span
-                    title={`Daily Login Streak: ${streakDays} days in a row! Bonuses at 3, 7 and 30 days.`}
+                    title={t("Daily Login Streak: {days} days in a row! Bonuses at 3, 7 and 30 days.", { days: streakDays })}
                     className="text-[10px] font-black px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-300 flex items-center gap-0.5"
                   >
                     <Flame className="w-3 h-3 text-orange-500 fill-orange-400" /> {streakDays}d
@@ -275,17 +296,17 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
                 )}
                 {illnessId === "cold" ? (
                   <span
-                    title="Happy got soaked in the rain and caught a cold. A glass of chocolate milk will fix it!"
+                    title={t("has a cold — wants chocolate milk")}
                     className="text-[10px] font-black px-2 py-0.5 rounded-full border bg-sky-100 text-sky-800 border-sky-300"
                   >
-                    🤧 {stats.name} has a cold — wants chocolate milk
+                    🤧 {stats.name} {t("has a cold — wants chocolate milk")}
                   </span>
                 ) : (
                   <span
-                    title={getEmotionMeta(emotion).blurb}
+                    title={t(getEmotionMeta(emotion).blurb)}
                     className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${getEmotionMeta(emotion).badge}`}
                   >
-                    {getEmotionMeta(emotion).emoji} {stats.name} feels {getEmotionMeta(emotion).label}
+                    {getEmotionMeta(emotion).emoji} {stats.name} {t("feels")} {t(getEmotionMeta(emotion).label)}
                   </span>
                 )}
               </div>
@@ -294,23 +315,23 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               <button
                 id="hud-coins-button"
                 onClick={onOpenShop || onOpenSkillTree}
-                title="Click to open Shop & Bed Customizer"
+                title={t("Click to open Shop & Bed Customizer")}
                 className="flex items-center gap-1 text-xs font-black text-[#386641] bg-white hover:bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300 shadow-xs shrink-0 cursor-pointer transition-colors"
               >
                 <Coins className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
                 <span>{stats.coins}</span>
-                <span className="text-[9px] text-amber-800 uppercase">Coins</span>
+                <span className="text-[9px] text-amber-800 uppercase">{t("Coins")}</span>
               </button>
             </div>
 
             {/* Vitality Meters */}
             <div className="mt-2 grid grid-cols-4 gap-2">
               {/* Energy */}
-              <div title={`Energy: ${stats.energy}%`}>
+              <div title={t("Energy: {n}%", { n: stats.energy })}>
                 <div className="flex items-center justify-between text-[10px] font-bold text-[#386641]/90 mb-0.5">
                   <span className="flex items-center gap-0.5">
                     <Zap className="w-2.5 h-2.5 text-[#6A994E]" />
-                    Energy
+                    {t("Energy")}
                   </span>
                   <span>{stats.energy}%</span>
                 </div>
@@ -323,11 +344,11 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               </div>
 
               {/* Happiness */}
-              <div title={`Happiness / Joy: ${stats.happiness}%`}>
+              <div title={t("Happiness / Joy: {n}%", { n: stats.happiness })}>
                 <div className="flex items-center justify-between text-[10px] font-bold text-[#386641]/90 mb-0.5">
                   <span className="flex items-center gap-0.5">
                     <Heart className="w-2.5 h-2.5 text-[#BC4749]" />
-                    Joy
+                    {t("Joy")}
                   </span>
                   <span>{stats.happiness}%</span>
                 </div>
@@ -340,11 +361,11 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               </div>
 
               {/* Hunger */}
-              <div title={`Hunger: ${stats.hunger}%`}>
+              <div title={t("Hunger: {n}%", { n: stats.hunger })}>
                 <div className="flex items-center justify-between text-[10px] font-bold text-[#386641]/90 mb-0.5">
                   <span className="flex items-center gap-0.5">
                     <Utensils className="w-2.5 h-2.5 text-[#BC4749]" />
-                    Hunger
+                    {t("Hunger")}
                   </span>
                   <span>{stats.hunger}%</span>
                 </div>
@@ -359,7 +380,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               {/* Health — the health system readout */}
               <button
                 onClick={onOpenHealth}
-                title={`Health: ${Math.round(health)}%${illnessId ? " — sick, tap for medicine" : ""}`}
+                title={illnessId ? t("Health: {n}% — sick, tap for medicine", { n: Math.round(health) }) : t("Health: {n}%", { n: Math.round(health) })}
                 className="text-left cursor-pointer transition-opacity hover:opacity-80 disabled:cursor-default"
                 disabled={!onOpenHealth}
               >
@@ -372,7 +393,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
                     ) : (
                       <Activity className="w-2.5 h-2.5 text-[#6A994E]" />
                     )}
-                    Health
+                    {t("Health")}
                   </span>
                   <span>{Math.round(health)}%</span>
                 </div>
@@ -397,7 +418,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           <button
             id="hud-shop-button"
             onClick={onOpenShop}
-            title="Open House Shop: Bed Colors, Hats, Bowties, Toys"
+            title={t("Open House Shop: Bed Colors, Hats, Bowties, Toys")}
             className={`px-3 py-2 rounded-2xl font-black text-xs transition-all flex items-center gap-1.5 cursor-pointer shadow-sm ${
               isHouse
                 ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-amber-500/30 scale-105"
@@ -405,7 +426,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
             }`}
           >
             <ShoppingBag className="w-4 h-4 text-amber-600 fill-amber-500" />
-            <span>Shop</span>
+            <span>{t("Shop")}</span>
           </button>
 
           {/* Toggle House / Park Button */}
@@ -413,23 +434,23 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
             <button
               id="hud-toggle-viewmode-button"
               onClick={onToggleViewMode}
-              title={isAway ? "Head back home" : isHouse ? "Exit to Outdoor Park Lawn" : "Enter Dog House Room"}
+              title={isAway ? t("Head back home") : isHouse ? t("Exit to Outdoor Park Lawn") : t("Enter Dog House Room")}
               className="p-2.5 rounded-2xl bg-white/80 hover:bg-white text-[#386641] transition-colors cursor-pointer flex items-center gap-1 font-bold text-xs"
             >
               {isAway ? (
                 <>
                   <Home className="w-4 h-4 text-amber-700" />
-                  <span className="hidden sm:inline">Go Home</span>
+                  <span className="hidden sm:inline">{t("Go Home")}</span>
                 </>
               ) : isHouse ? (
                 <>
                   <Trees className="w-4 h-4 text-emerald-600" />
-                  <span className="hidden sm:inline">Park</span>
+                  <span className="hidden sm:inline">{t("Park")}</span>
                 </>
               ) : (
                 <>
                   <Home className="w-4 h-4 text-amber-700" />
-                  <span className="hidden sm:inline">House</span>
+                  <span className="hidden sm:inline">{t("House")}</span>
                 </>
               )}
             </button>
@@ -440,11 +461,11 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
             <button
               id="hud-bed-sleep-button"
               onClick={onGoToBed}
-              title="Put Dog to Sleep in Bed (Restores 100% Energy)"
+              title={t("Put Dog to Sleep in Bed (Restores 100% Energy)")}
               className="p-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 transition-colors cursor-pointer flex items-center gap-1 font-bold text-xs"
             >
               <Bed className="w-4 h-4 text-indigo-600" />
-              <span className="hidden sm:inline">Sleep</span>
+              <span className="hidden sm:inline">{t("Sleep")}</span>
             </button>
           )}
 
@@ -453,7 +474,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
             <button
               id="hud-lamp-toggle-button"
               onClick={onToggleLamp}
-              title="Toggle Ceiling Lamp"
+              title={t("Toggle Ceiling Lamp")}
               className="p-2.5 rounded-2xl hover:bg-white active:bg-[#F2E8CF] text-amber-600 transition-colors cursor-pointer"
             >
               <Lightbulb className="w-4 h-4" />
@@ -463,11 +484,11 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {/* Skill Tree Quick Button */}
           <button
             onClick={onOpenSkillTree}
-            title="Canine Skill Tree"
+            title={t("Canine Skill Tree")}
             className="p-2.5 rounded-2xl bg-white/80 hover:bg-white text-[#386641] transition-colors cursor-pointer flex items-center gap-1 font-bold text-xs"
           >
             <GraduationCap className="w-4 h-4 text-[#386641]" />
-            <span className="hidden sm:inline">Skills</span>
+            <span className="hidden sm:inline">{t("Skills")}</span>
           </button>
 
           {/* Dynamic Weather Widget: icon reacts to weather + time of day +
@@ -484,7 +505,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {/* Time of day toggle */}
           <button
             onClick={onToggleTimeOfDay}
-            title={`Current: ${timeOfDay}. Click to change atmosphere`}
+            title={t("Current: {time}. Click to change atmosphere", { time: t(timeOfDay === "day" ? "Day" : timeOfDay === "sunset" ? "Sunset" : "Night") })}
             className="p-2.5 rounded-2xl hover:bg-white active:bg-[#F2E8CF] text-[#386641] transition-colors cursor-pointer"
           >
             {timeOfDay === "day" ? (
@@ -499,7 +520,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {/* Audio toggle & volume controls */}
           <button
             onClick={onToggleSound}
-            title={soundEnabled ? "Mute All Audio (Click Settings for Volume Sliders)" : "Unmute Audio"}
+            title={soundEnabled ? t("Mute All Audio (Click Settings for Volume Sliders)") : t("Unmute Audio")}
             className="p-2.5 rounded-2xl hover:bg-white active:bg-[#F2E8CF] text-[#386641] transition-colors cursor-pointer"
           >
             {soundEnabled ? (
@@ -512,7 +533,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {/* Settings & Volume Sliders Menu button */}
           <button
             onClick={() => onOpenSettings("audio")}
-            title="Settings & Audio Volume Sliders"
+            title={t("Settings & Audio Volume Sliders")}
             className="p-2.5 rounded-2xl hover:bg-white active:bg-[#F2E8CF] text-[#386641] transition-colors cursor-pointer"
           >
             <Settings className="w-4 h-4" />
@@ -521,7 +542,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {/* Camera follow toggle */}
           <button
             onClick={onToggleCamera}
-            title={followCamera ? "Camera: Following Pet" : "Camera: Free Orbit"}
+            title={followCamera ? t("Camera: Following Pet") : t("Camera: Free Orbit")}
             className={`p-2.5 rounded-2xl transition-colors cursor-pointer ${
               followCamera ? "bg-[#386641] text-[#F2E8CF]" : "hover:bg-white active:bg-[#F2E8CF] text-[#386641]"
             }`}
@@ -533,7 +554,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {onToggleEditMode && (
             <button
               onClick={onToggleEditMode}
-              title={editMode ? "Exit furniture edit mode" : "Edit mode: move & rotate furniture"}
+              title={editMode ? t("Exit furniture edit mode") : t("Edit mode: move & rotate furniture")}
               className={`p-2.5 rounded-2xl transition-colors cursor-pointer ${
                 editMode ? "bg-amber-500 text-white" : "hover:bg-white active:bg-[#F2E8CF] text-[#386641]"
               }`}
@@ -546,7 +567,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {onTakeSnapshot && (
             <button
               onClick={onTakeSnapshot}
-              title="Take a snapshot of your dog right now!"
+              title={t("Take a snapshot of your dog right now!")}
               className="p-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 transition-colors cursor-pointer"
             >
               <Aperture className="w-4 h-4" />
@@ -557,11 +578,11 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {onOpenPhotoMode && (
             <button
               onClick={onOpenPhotoMode}
-              title="Photo Mode: hide the HUD, pose your dog, pick filters & snap a photo!"
+              title={t("Photo Mode: hide the HUD, pose your dog, pick filters & snap a photo!")}
               className="px-3 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-violet-500 text-white font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
             >
               <Focus className="w-4 h-4" />
-              <span className="hidden sm:inline">Photo Mode</span>
+              <span className="hidden sm:inline">{t("Photo Mode")}</span>
             </button>
           )}
 
@@ -569,7 +590,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {onOpenBreedJournal && (
             <button
               onClick={onOpenBreedJournal}
-              title="Breed Discovery Journal — trivia, origins & the Online Scoreboard"
+              title={t("Breed Discovery Journal — trivia, origins & the Online Scoreboard")}
               className="p-2.5 rounded-2xl bg-white/80 hover:bg-white text-[#386641] transition-colors cursor-pointer"
             >
               <BookOpen className="w-4 h-4" />
@@ -580,7 +601,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {onOpenAlbum && (
             <button
               onClick={onOpenAlbum}
-              title={`Open Memory Album (${albumCount} photos)`}
+              title={t("Open Memory Album ({n} photos)", { n: albumCount })}
               className="relative p-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 transition-colors cursor-pointer"
             >
               <Images className="w-4 h-4" />
@@ -589,6 +610,40 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
                   {albumCount > 99 ? "99+" : albumCount}
                 </span>
               )}
+            </button>
+          )}
+
+          {/* Happy Collection — 3D dog cards, hourly packs & QR trading */}
+          {onOpenHappyCollection && (
+            <button
+              onClick={onOpenHappyCollection}
+              title={t("Happy Collection — collect 100 3D dog cards, open hourly packs and trade duplicates with friends!")}
+              className="p-2.5 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md hover:from-violet-600 hover:to-fuchsia-600 active:scale-95 transition cursor-pointer"
+            >
+              <Layers className="w-4 h-4" />
+            </button>
+          )}
+
+          {/* Happy & Dungeons — the adventure is reachable from the game too */}
+          {onOpenDungeons && (
+            <button
+              onClick={onOpenDungeons}
+              title={t("Open Happy & Dungeons — the island adventure")}
+              className="px-3 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-white font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+            >
+              <Swords className="w-4 h-4" />
+              <span className="hidden sm:inline">{t("Dungeons")}</span>
+            </button>
+          )}
+
+          {/* Pause: back to the title screen */}
+          {onPauseToTitle && (
+            <button
+              onClick={onPauseToTitle}
+              title={t("Pause & return to the title screen")}
+              className="p-2.5 rounded-2xl bg-[#386641] hover:bg-[#2c5234] active:scale-95 text-[#F2E8CF] transition-colors cursor-pointer"
+            >
+              <Pause className="w-4 h-4 fill-current" />
             </button>
           )}
         </div>
@@ -600,47 +655,47 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
         <div className="pointer-events-auto self-start flex items-center gap-1.5 bg-[#1f2937]/85 backdrop-blur-md border border-white/15 rounded-full p-1.5 shadow-xl">
           <button
             onClick={() => onSwitchRoom("living")}
-            title="Go to Living Room (toys, lamp)"
+            title={t("Go to Living Room (toys, lamp)")}
             className={`px-3.5 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
               houseRoom === "living" ? "bg-[#F2E8CF] text-[#386641] shadow" : "text-white/80 hover:text-white hover:bg-white/10"
             }`}
           >
-            🛋️ Living
+            🛋️ {t("Living Room")}
           </button>
           <button
             onClick={() => onSwitchRoom("hallway")}
-            title="Go to Hallway (doors + stairs up)"
+            title={t("Go to Hallway (doors + stairs up)")}
             className={`px-3.5 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
               isHallway ? "bg-violet-500 text-white shadow" : "text-white/80 hover:text-white hover:bg-white/10"
             }`}
           >
-            🚪 Hall
+            🚪 {t("Hallway")}
           </button>
           <button
             onClick={() => onSwitchRoom("kitchen")}
-            title="Go to Kitchen (cooking pot)"
+            title={t("Go to Kitchen (cooking pot)")}
             className={`px-3.5 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
               isKitchen ? "bg-orange-500 text-white shadow" : "text-white/80 hover:text-white hover:bg-white/10"
             }`}
           >
-            🍳 Kitchen
+            🍳 {t("Kitchen")}
           </button>
           <button
             onClick={() => onSwitchRoom("bathroom")}
-            title="Go to Bathroom (shower + bathtub)"
+            title={t("Go to Bathroom (shower + bathtub)")}
             className={`px-3.5 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
               isBathroom ? "bg-sky-500 text-white shadow" : "text-white/80 hover:text-white hover:bg-white/10"
             }`}
           >
-            🛁 Bath
+            🛁 {t("Bathroom")}
           </button>
           {onOpenCooking && (
             <button
               onClick={onOpenCooking}
-              title={`Open cooking pot to cook for ${stats.name}`}
+              title={t("Open cooking pot to cook for {name}", { name: stats.name })}
               className="px-3.5 py-1.5 rounded-full text-xs font-black bg-amber-400 hover:bg-amber-300 text-amber-950 transition-all cursor-pointer shadow"
             >
-              🍲 Cook!
+              🍲 {t("Cook!")}
             </button>
           )}
         </div>
@@ -649,7 +704,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
       {/* Floating Canine Tricks Panel (Right Side) — collapsible via little arrows */}
       {tricksHidden ? (
         <div className="self-end pointer-events-auto">
-          <button className={arrowBtn} onClick={() => setTricksHidden(false)} aria-label="Show tricks" title="Show tricks panel">
+          <button className={arrowBtn} onClick={() => setTricksHidden(false)} aria-label={t("Show tricks")} title={t("Show tricks panel")}>
             <ChevronUp className="w-5 h-5" />
           </button>
         </div>
@@ -658,19 +713,19 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
         <div className="flex items-center justify-between gap-2 px-2.5 py-1 bg-[#386641] text-[#F2E8CF] rounded-full self-end mb-1 shadow-sm">
           <button
             onClick={() => setTricksHidden(true)}
-            aria-label="Hide tricks"
-            title="Hide tricks (tap ▲ to bring back)"
+            aria-label={t("Hide tricks")}
+            title={t("Hide tricks (tap ▲ to bring back)")}
             className="p-1 rounded-full hover:bg-white/15 transition cursor-pointer"
           >
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
-          <span className="text-[10px] font-black uppercase tracking-wider">Tricks & Behavior</span>
+          <span className="text-[10px] font-black uppercase tracking-wider">{t("Tricks & Behavior")}</span>
           <button
             onClick={onOpenSkillTree}
-            title="Unlock more tricks in Skill Tree"
+            title={t("Unlock more tricks in Skill Tree")}
             className="text-[10px] underline hover:text-[#A7C957] cursor-pointer"
           >
-            Tree 🌳
+            {t("Tree 🌳")}
           </button>
         </div>
 
@@ -685,12 +740,12 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               <button
                 key={trick.action}
                 onClick={onOpenSkillTree}
-                title={`Locked! Unlock in Skill Tree to teach ${stats.name} this trick.`}
+                title={t("Locked! Unlock in Skill Tree to teach {name} this trick.", { name: stats.name })}
                 className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl text-[11px] font-bold bg-[#e8dcb8]/60 hover:bg-[#e8dcb8] text-[#386641]/60 border border-[#386641]/15 backdrop-blur-xs transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm opacity-60">{trick.icon}</span>
-                  <span>{trick.label}</span>
+                  <span>{t(trick.label)}</span>
                 </div>
                 <Lock className="w-3 h-3 text-[#386641]/50" />
               </button>
@@ -704,10 +759,10 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               disabled={isLowEnergy}
               title={
                 isLowEnergy
-                  ? `Too tired for this trick! Feed a treat to restore energy.`
+                  ? t("Too tired for this trick! Feed a treat to restore energy.")
                   : trick.energyCost < 0
-                  ? `Restores +20% Energy`
-                  : `Cost: -${trick.energyCost}% Energy`
+                  ? t("Restores +20% Energy")
+                  : t("Cost: -{n}% Energy", { n: trick.energyCost })
               }
               className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-2xl text-xs font-bold shadow-xs backdrop-blur-md border transition-all active:scale-95 cursor-pointer ${
                 isActive
@@ -721,7 +776,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
                 <span className="text-sm group-hover:scale-110 transition-transform">
                   {trick.icon}
                 </span>
-                <span className="whitespace-nowrap">{trick.label}</span>
+                <span className="whitespace-nowrap">{t(trick.label)}</span>
               </div>
 
               {trick.energyCost > 0 ? (
@@ -742,7 +797,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
       {/* Primary Action Buttons Bar (Feed, Play/Cook, Pet, Train, Dog Chat, Games/Sleep) */}
       {bottomHidden ? (
         <div className="pointer-events-auto w-full flex justify-center">
-          <button className={arrowBtn} onClick={() => setBottomHidden(false)} aria-label="Show action bar" title="Show action buttons">
+          <button className={arrowBtn} onClick={() => setBottomHidden(false)} aria-label={t("Show action bar")} title={t("Show action buttons")}>
             <ChevronUp className="w-5 h-5" />
           </button>
         </div>
@@ -751,8 +806,8 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
         <div className="flex justify-center mb-1">
           <button
             onClick={() => setBottomHidden(true)}
-            aria-label="Hide action bar"
-            title="Hide actions (tap ▲ to bring back)"
+            aria-label={t("Hide action bar")}
+            title={t("Hide actions (tap ▲ to bring back)")}
             className="p-1.5 rounded-full bg-[#1f2937]/80 hover:bg-[#1f2937] text-white border border-white/20 shadow-lg transition-all active:scale-95 cursor-pointer"
           >
             <ChevronDown className="w-4 h-4" />
@@ -762,99 +817,99 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
           {/* 1. Feed */}
           <button
             onClick={onFeedClick}
-            title="Feed tasty treats to restore hunger and energy"
+            title={t("Feed tasty treats to restore hunger and energy")}
             className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-white hover:bg-[#A7C957]/20 active:bg-white border border-[#386641]/15 rounded-2xl shadow-xs transition-all active:scale-95 group cursor-pointer"
           >
             <div className="w-8 h-8 rounded-xl bg-[#6A994E]/15 group-hover:bg-[#6A994E] text-[#386641] group-hover:text-[#F2E8CF] flex items-center justify-center transition-colors">
               <Utensils className="w-4 h-4" />
             </div>
-            <span className="text-xs font-black text-[#386641]">Feed</span>
-            <span className="text-[9px] font-bold text-[#6A994E] -mt-0.5">+Energy</span>
+            <span className="text-xs font-black text-[#386641]">{t("Feed")}</span>
+            <span className="text-[9px] font-bold text-[#6A994E] -mt-0.5">{t("+Energy")}</span>
           </button>
 
           {/* 2. Play Fetch (Park) / Toy (Living) / Cook (Kitchen) / Games (City) */}
           {isAway ? (
             <button
               onClick={onOpenMiniGames}
-              title="Mini-Games: Subway Pup Bone Rush, Paw Shuffle, Backyard Digger & more!"
+              title={t("Mini-Games: Subway Pup Bone Rush, Paw Shuffle, Backyard Digger & more!")}
               className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-white hover:bg-[#A7C957]/20 active:bg-white border border-[#386641]/15 rounded-2xl shadow-xs transition-all active:scale-95 group cursor-pointer"
             >
               <div className="w-8 h-8 rounded-xl bg-[#A7C957]/30 group-hover:bg-[#386641] text-[#386641] group-hover:text-[#F2E8CF] flex items-center justify-center transition-colors">
                 <Gamepad2 className="w-4 h-4" />
               </div>
-              <span className="text-xs font-black text-[#386641]">Games</span>
-              <span className="text-[9px] font-bold text-[#386641]/70 -mt-0.5">Mini-Games</span>
+              <span className="text-xs font-black text-[#386641]">{t("Games")}</span>
+              <span className="text-[9px] font-bold text-[#386641]/70 -mt-0.5">{t("Mini-Games")}</span>
             </button>
           ) : !isHouse ? (
             <button
               onClick={onPlayFetch}
-              title="Throw tennis ball across the 3D park for dog to retrieve"
+              title={t("Throw tennis ball across the 3D park for dog to retrieve")}
               className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-white hover:bg-[#A7C957]/20 active:bg-white border border-[#386641]/15 rounded-2xl shadow-xs transition-all active:scale-95 group cursor-pointer"
             >
               <div className="w-8 h-8 rounded-xl bg-[#A7C957]/30 group-hover:bg-[#386641] text-[#386641] group-hover:text-[#F2E8CF] flex items-center justify-center transition-colors text-base">
                 🎾
               </div>
-              <span className="text-xs font-black text-[#386641]">Play Fetch</span>
-              <span className="text-[9px] font-bold text-[#386641]/70 -mt-0.5">+Fun & Coins</span>
+              <span className="text-xs font-black text-[#386641]">{t("Play Fetch")}</span>
+              <span className="text-[9px] font-bold text-[#386641]/70 -mt-0.5">{t("+Fun & Coins")}</span>
             </button>
           ) : isKitchen ? (
             <button
               id="kitchen-cook-button"
               onClick={() => onOpenCooking?.()}
-              title={`Cook in the central pot for ${stats.name}`}
+              title={t("Cook in the central pot for {name}", { name: stats.name })}
               className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-gradient-to-tr from-orange-600 to-amber-500 hover:from-orange-700 hover:to-amber-600 text-white border border-orange-400 rounded-2xl shadow-md transition-all active:scale-95 group cursor-pointer"
             >
               <div className="w-8 h-8 rounded-xl bg-white/25 text-white flex items-center justify-center transition-colors text-base">
                 🍲
               </div>
-              <span className="text-xs font-black text-white">Cook</span>
-              <span className="text-[9px] font-bold text-amber-100 -mt-0.5">Pot Meal</span>
+              <span className="text-xs font-black text-white">{t("Cook")}</span>
+              <span className="text-[9px] font-bold text-amber-100 -mt-0.5">{t("Pot Meal")}</span>
             </button>
           ) : (
             <button
               id="house-toy-button"
               onClick={() => onActionClick("eat")}
-              title="Play and squeak the house toy on the rug"
+              title={t("Play and squeak the house toy on the rug")}
               className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-white hover:bg-amber-100 active:bg-white border border-amber-300 rounded-2xl shadow-xs transition-all active:scale-95 group cursor-pointer"
             >
               <div className="w-8 h-8 rounded-xl bg-amber-100 group-hover:bg-amber-500 text-amber-800 group-hover:text-white flex items-center justify-center transition-colors text-base">
                 🦴
               </div>
-              <span className="text-xs font-black text-[#386641]">Toy</span>
-              <span className="text-[9px] font-bold text-amber-700 -mt-0.5">Squeak!</span>
+              <span className="text-xs font-black text-[#386641]">{t("Toy")}</span>
+              <span className="text-[9px] font-bold text-amber-700 -mt-0.5">{t("Squeak!")}</span>
             </button>
           )}
 
           {/* 3. Pet */}
           <button
             onClick={onPetClick}
-            title="Pet and cuddle your dog to boost happiness and bond"
+            title={t("Pet and cuddle your dog to boost happiness and bond")}
             className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-white hover:bg-[#BC4749]/10 active:bg-white border border-[#386641]/15 rounded-2xl shadow-xs transition-all active:scale-95 group cursor-pointer"
           >
             <div className="w-8 h-8 rounded-xl bg-[#BC4749]/15 group-hover:bg-[#BC4749] text-[#BC4749] group-hover:text-white flex items-center justify-center transition-colors">
               <Heart className="w-4 h-4 fill-current group-hover:scale-110 transition-transform" />
             </div>
-            <span className="text-xs font-black text-[#386641]">Pet</span>
-            <span className="text-[9px] font-bold text-[#BC4749] -mt-0.5">+Joy</span>
+            <span className="text-xs font-black text-[#386641]">{t("Pet")}</span>
+            <span className="text-[9px] font-bold text-[#BC4749] -mt-0.5">{t("+Joy")}</span>
           </button>
 
           {/* 4. Train */}
           <button
             onClick={onTrainClick}
-            title="Train obedience tricks & spend in-game rewards in the Skill Tree"
+            title={t("Train obedience tricks & spend in-game rewards in the Skill Tree")}
             className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-[#6A994E] hover:bg-[#58813f] active:bg-[#486b34] text-[#F2E8CF] border border-[#386641]/20 rounded-2xl shadow-md transition-all active:scale-95 group cursor-pointer"
           >
             <div className="w-8 h-8 rounded-xl bg-white/20 group-hover:bg-white/30 text-[#F2E8CF] flex items-center justify-center transition-colors">
               <GraduationCap className="w-4 h-4 text-[#F2E8CF]" />
             </div>
-            <span className="text-xs font-black text-white">Train</span>
-            <span className="text-[9px] font-bold text-[#A7C957] -mt-0.5">Skill Tree</span>
+            <span className="text-xs font-black text-white">{t("Train")}</span>
+            <span className="text-[9px] font-bold text-[#A7C957] -mt-0.5">{t("Skill Tree")}</span>
           </button>
 
           {/* 5. Dog Chat — named after YOUR dog (always visible) */}
           <button
             onClick={onOpenChat}
-            title={`Chat with ${stats.name} — Conversational Gemini Chatbot & Live Voice`}
+            title={t("Chat with {name} — Conversational Gemini Chatbot & Live Voice", { name: stats.name })}
             className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-[#386641] hover:bg-[#2c5234] active:bg-[#224028] text-[#F2E8CF] border border-[#386641] rounded-2xl shadow-md transition-all active:scale-95 group cursor-pointer relative overflow-hidden"
           >
             <div className="w-8 h-8 rounded-xl bg-[#A7C957]/30 text-[#F2E8CF] flex items-center justify-center transition-colors">
@@ -864,7 +919,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               <span className="truncate max-w-[64px]">{stats.name}</span>
               <Mic className="w-3 h-3 text-[#A7C957] shrink-0" />
             </span>
-            <span className="text-[9px] font-bold text-[#A7C957] -mt-0.5">Chat 💬</span>
+            <span className="text-[9px] font-bold text-[#A7C957] -mt-0.5">{t("Chat 💬")}</span>
           </button>
 
           {/* 6. Bed Sleep (in House) or Mini-Games (in Park) */}
@@ -875,40 +930,40 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
                 <button
                   id="house-bottom-arcade-button"
                   onClick={onOpenArcade}
-                  title="Play in the Galaxy Arcade"
+                  title={t("Play in the Galaxy Arcade")}
                   className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-[#7c3aed] hover:bg-[#6d28d9] active:bg-[#5b21b6] text-white border border-[#a78bfa]/50 rounded-2xl shadow-md transition-all active:scale-95 group cursor-pointer"
                 >
                   <div className="w-8 h-8 rounded-xl bg-white/20 group-hover:bg-white/30 text-white flex items-center justify-center transition-colors">
                     <Gamepad2 className="w-4 h-4" />
                   </div>
-                  <span className="text-xs font-black text-white">Arcade</span>
-                  <span className="text-[9px] font-bold text-purple-200 -mt-0.5">6 Games</span>
+                  <span className="text-xs font-black text-white">{t("Arcade")}</span>
+                  <span className="text-[9px] font-bold text-purple-200 -mt-0.5">{t("6 Games")}</span>
                 </button>
                 <button
                   id="house-bottom-cozy-button"
                   onClick={onOpenCozyRoom}
-                  title="Curl up under the blanket with a bowl of chocolate milk"
+                  title={t("Curl up under the blanket with a bowl of chocolate milk")}
                   className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-purple-700 hover:bg-purple-800 text-white border border-purple-500 rounded-2xl shadow-md transition-all active:scale-95 group cursor-pointer"
                 >
                   <div className="w-8 h-8 rounded-xl bg-white/20 group-hover:bg-white/30 text-white flex items-center justify-center transition-colors">
                     <Milk className="w-4 h-4" />
                   </div>
-                  <span className="text-xs font-black text-white">Cozy</span>
-                  <span className="text-[9px] font-bold text-purple-200 -mt-0.5">Chocolate Milk</span>
+                  <span className="text-xs font-black text-white">{t("Cozy")}</span>
+                  <span className="text-[9px] font-bold text-purple-200 -mt-0.5">{t("Chocolate Milk")}</span>
                 </button>
               </>
             ) : (
               <button
                 id="house-bottom-sleep-button"
                 onClick={onGoToBed}
-                title="Put dog to sleep in the bed for a fresh day with 100% energy"
+                title={t("Put dog to sleep in the bed for a fresh day with 100% energy")}
                 className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-500 rounded-2xl shadow-md transition-all active:scale-95 group cursor-pointer"
               >
                 <div className="w-8 h-8 rounded-xl bg-white/20 group-hover:bg-white/30 text-white flex items-center justify-center transition-colors">
                   <Bed className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-black text-white">Sleep</span>
-                <span className="text-[9px] font-bold text-indigo-200 -mt-0.5">Full Energy</span>
+                <span className="text-xs font-black text-white">{t("Sleep")}</span>
+                <span className="text-[9px] font-bold text-indigo-200 -mt-0.5">{t("Full Energy")}</span>
               </button>
             )
           ) : isArcade ? (
@@ -916,26 +971,26 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
             <button
               id="arcade-menu-button"
               onClick={onOpenArcadeMenu}
-              title="Open the Galaxy Arcade game list"
+              title={t("Open the Galaxy Arcade game list")}
               className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-[#7c3aed] hover:bg-[#6d28d9] active:bg-[#5b21b6] text-white border border-[#a78bfa]/50 rounded-2xl shadow-md transition-all active:scale-95 group cursor-pointer"
             >
               <div className="w-8 h-8 rounded-xl bg-white/20 group-hover:bg-white/30 text-white flex items-center justify-center transition-colors">
                 <Gamepad2 className="w-4 h-4" />
               </div>
-              <span className="text-xs font-black text-white">Games</span>
-              <span className="text-[9px] font-bold text-purple-200 -mt-0.5">Arcade List</span>
+              <span className="text-xs font-black text-white">{t("Games")}</span>
+              <span className="text-[9px] font-bold text-purple-200 -mt-0.5">{t("Arcade List")}</span>
             </button>
           ) : (
             <button
               onClick={onOpenMiniGames}
-              title="Agility Course, Treat Catch, and Fetch Challenges"
+              title={t("Agility Course, Treat Catch, and Fetch Challenges")}
               className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 bg-[#A7C957] hover:bg-[#97b949] active:bg-[#86a63d] text-[#386641] border border-[#6A994E]/40 rounded-2xl shadow-xs transition-all active:scale-95 group cursor-pointer"
             >
               <div className="w-8 h-8 rounded-xl bg-white/40 group-hover:bg-white/60 text-[#386641] flex items-center justify-center transition-colors">
                 <Gamepad2 className="w-4 h-4 text-[#386641]" />
               </div>
-              <span className="text-xs font-black text-[#386641]">Games</span>
-              <span className="text-[9px] font-bold text-[#386641]/80 -mt-0.5">Earn Coins</span>
+              <span className="text-xs font-black text-[#386641]">{t("Games")}</span>
+              <span className="text-[9px] font-bold text-[#386641]/80 -mt-0.5">{t("Earn Coins")}</span>
             </button>
           )}
         </div>

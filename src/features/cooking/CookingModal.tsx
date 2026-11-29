@@ -12,6 +12,7 @@ import {
 import { CookingJob, IngredientItem, Recipe } from "../../types/pet";
 import { sound } from "../../utils/audio";
 import { IngredientIcon } from "./IngredientIcon";
+import { useT } from "../i18n/I18nContext";
 
 export const COOK_TIME_SECONDS = 120;
 
@@ -56,6 +57,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
   onBuyIngredient,
   onClose,
 }) => {
+  const t = useT();
   // Pot pyramid: 2 base squares on top, 3 seasoning squares below
   const [selectedBases, setSelectedBases] = useState<string[]>([]);
   const [selectedSeasonings, setSelectedSeasonings] = useState<string[]>([]);
@@ -271,7 +273,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
   ) => (
     <div>
       <label className="text-xs font-black uppercase tracking-wider text-amber-800 mb-2 flex items-center gap-1.5">
-        {icon} {title}
+        {icon} {t(title)}
       </label>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {items.map((ing) => {
@@ -305,20 +307,20 @@ export const CookingModal: React.FC<CookingModalProps> = ({
                     x{count}
                   </span>
                 </div>
-                <div className="text-sm font-black mt-1">{ing.name}</div>
-                <div className="text-[11px] text-amber-800/80 leading-snug">{ing.description}</div>
+                <div className="text-sm font-black mt-1">{t(ing.name)}</div>
+                <div className="text-[11px] text-amber-800/80 leading-snug">{t(ing.description)}</div>
               </button>
               <button
                 onClick={() => onBuyIngredient(ing.id)}
                 disabled={!canAfford}
-                title={`Buy 1 for ${ing.cost} coins`}
+                title={t("Buy 1 for {cost} coins", { cost: ing.cost })}
                 className={`py-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 transition ${
                   canAfford
                     ? "bg-amber-500 hover:bg-amber-600 text-white cursor-pointer"
                     : "bg-stone-200 text-stone-400 cursor-not-allowed"
                 }`}
               >
-                <Coins className="w-3 h-3" /> Buy {ing.cost}c
+                <Coins className="w-3 h-3" /> {t("Buy {cost}c", { cost: ing.cost })}
               </button>
             </div>
           );
@@ -336,7 +338,11 @@ export const CookingModal: React.FC<CookingModalProps> = ({
     <button
       data-pot-slot={slotId}
       onClick={() => filledId && removeFromPot(filledId)}
-      title={filledId ? `${ingredientMap[filledId]?.name} — tap to remove` : `${placeholder} — drop here`}
+      title={
+        filledId
+          ? t("{name} — tap to remove", { name: t(ingredientMap[filledId]?.name ?? "") })
+          : t("{slot} — drop here", { slot: t(placeholder) })
+      }
       className={`aspect-square rounded-xl border-2 flex items-center justify-center text-3xl transition-all ${
         filledId
           ? kind === "base"
@@ -363,9 +369,11 @@ export const CookingModal: React.FC<CookingModalProps> = ({
               <ChefHat className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-lg font-black leading-tight">🍲 Kitchen Pot — Cook for {dogName}</h2>
+              <h2 className="text-lg font-black leading-tight">
+                🍲 {t("Kitchen Pot — Cook for {name}", { name: dogName })}
+              </h2>
               <p className="text-xs text-amber-100 font-medium">
-                Pyramid pot: 2 squares on top + 3 at the bottom — drag & drop!
+                {t("Pyramid pot: 2 squares on top + 3 at the bottom — drag & drop!")}
               </p>
             </div>
           </div>
@@ -377,7 +385,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
             <button
               onClick={onClose}
               className="p-2 rounded-full bg-white/15 hover:bg-white/30 transition cursor-pointer"
-              aria-label="Close cooking"
+              aria-label={t("Close cooking")}
             >
               <X className="w-5 h-5" />
             </button>
@@ -393,21 +401,21 @@ export const CookingModal: React.FC<CookingModalProps> = ({
             >
               <div className="flex items-center justify-center gap-2">
                 <span className="text-4xl animate-bounce">🍲</span>
-                <p className="font-black text-amber-950 text-sm">The Square Pot</p>
+                <p className="font-black text-amber-950 text-sm">{t("The Square Pot")}</p>
               </div>
 
               {activeJob && (
                 <div className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#F50A26] text-white text-sm font-black shadow">
                   <Timer className="w-4 h-4 animate-pulse" />
                   <span>
-                    {activeJob.recipeIcon} {activeJob.recipeName} — {formatCookCountdown(jobMsLeft)}
+                    {activeJob.recipeIcon} {t(activeJob.recipeName)} — {formatCookCountdown(jobMsLeft)}
                   </span>
                 </div>
               )}
               {/* Pyramid top: 2 squares */}
               <div>
                 <p className="text-[10px] font-black uppercase tracking-wider text-amber-800 mb-1.5">
-                  Top of pyramid (pick 2)
+                  {t("Top of pyramid (pick 2)")}
                 </p>
                 <div className="grid grid-cols-2 gap-2 max-w-[180px] mx-auto w-full">
                   {renderPotSlot(selectedBases[0], "Base 1", "base", "base-0")}
@@ -418,7 +426,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
               {/* Pyramid bottom: 3 squares */}
               <div>
                 <p className="text-[10px] font-black uppercase tracking-wider text-violet-900 mb-1.5 text-center">
-                  Bottom of pyramid (up to 3)
+                  {t("Bottom of pyramid (up to 3)")}
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   {renderPotSlot(selectedSeasonings[0], "Spice 1", "seasoning", "sea-0")}
@@ -429,16 +437,20 @@ export const CookingModal: React.FC<CookingModalProps> = ({
 
               <p className="text-xs font-bold text-amber-950 min-h-8 leading-snug">
                 {activeJob
-                  ? `Busy: ${activeJob.recipeIcon} ${activeJob.recipeName} bubbles for ${formatCookCountdown(jobMsLeft)} — watch the park house! 🏠`
+                  ? t("Busy: {icon} {name} bubbles for {time} — watch the park house! 🏠", {
+                      icon: activeJob.recipeIcon,
+                      name: t(activeJob.recipeName),
+                      time: formatCookCountdown(jobMsLeft),
+                    })
                   : isCooking
-                    ? "Into the pot... starting the 2:00 countdown! 🔥"
+                    ? t("Into the pot... starting the 2:00 countdown! 🔥")
                     : matchedRecipe
-                      ? `Ready: ${matchedRecipe.icon} ${matchedRecipe.name}!`
+                      ? t("Ready: {icon} {name}!", { icon: matchedRecipe.icon, name: t(matchedRecipe.name) })
                       : canCookMystery
-                        ? "Unknown combo... risky, but exciting! ❓"
+                        ? t("Unknown combo... risky, but exciting! ❓")
                         : selected.length === 0
-                          ? "Tap or drag ingredients on the right into the squares."
-                          : "Keep adding... match a recipe to cook!"}
+                          ? t("Tap or drag ingredients on the right into the squares.")
+                          : t("Keep adding... match a recipe to cook!")}
               </p>
 
               <div className="flex gap-2">
@@ -452,14 +464,20 @@ export const CookingModal: React.FC<CookingModalProps> = ({
                   }`}
                 >
                   <Flame className="w-4 h-4" />
-                  {activeJob ? formatCookCountdown(jobMsLeft) : isCooking ? "Starting..." : canCookMystery ? "Risk it! (2:00)" : "Cook! (2:00)"}
+                  {activeJob
+                    ? formatCookCountdown(jobMsLeft)
+                    : isCooking
+                      ? t("Starting...")
+                      : canCookMystery
+                        ? t("Risk it! (2:00)")
+                        : t("Cook! (2:00)")}
                 </button>
                 {selected.length > 0 && !isCooking && (
                   <button
                     onClick={clearPot}
                     className="px-3 py-2.5 rounded-2xl text-xs font-black border border-amber-400 text-amber-900 hover:bg-amber-200/60 transition cursor-pointer"
                   >
-                    Clear
+                    {t("Clear")}
                   </button>
                 )}
               </div>
@@ -492,7 +510,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
               {/* Recipes */}
               <div>
                 <label className="text-xs font-black uppercase tracking-wider text-amber-800 mb-2 block">
-                  Recipe book — match the pot to unlock the dish
+                  {t("Recipe book — match the pot to unlock the dish")}
                 </label>
                 <div className="space-y-2.5">
                   {cookableRecipes.map(({ recipe, haveAll }) => {
@@ -511,19 +529,19 @@ export const CookingModal: React.FC<CookingModalProps> = ({
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="text-sm font-black">{recipe.name}</h4>
+                            <h4 className="text-sm font-black">{t(recipe.name)}</h4>
                             {isMatch && (
                               <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-orange-600 text-white flex items-center gap-1">
-                                <Sparkles className="w-3 h-3" /> MATCHED!
+                                <Sparkles className="w-3 h-3" /> {t("MATCHED!")}
                               </span>
                             )}
                             {!haveAll && (
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-200 text-stone-600">
-                                Missing ingredients
+                                {t("Missing ingredients")}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-amber-900/75 mt-0.5">{recipe.description}</p>
+                          <p className="text-[11px] text-amber-900/75 mt-0.5">{t(recipe.description)}</p>
                           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                             <span className="bg-white border border-amber-200 rounded-full px-2 py-0.5 flex items-center gap-0.5">
                               {recipe.ingredients.map((id, idx) => (
@@ -540,7 +558,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
                               <Heart className="w-3 h-3" /> +{recipe.happinessBoost}%
                             </span>
                             <span className="text-[11px] font-bold text-amber-700">
-                              −{recipe.hungerReduction}% hunger • +{recipe.xp} XP
+                              {t("−{n}% hunger • +{xp} XP", { n: recipe.hungerReduction, xp: recipe.xp })}
                             </span>
                           </div>
                         </div>
@@ -552,7 +570,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
                           }}
                           className="shrink-0 px-3 py-2 rounded-xl text-[11px] font-black bg-amber-100 hover:bg-amber-200 text-amber-900 transition cursor-pointer"
                         >
-                          Load
+                          {t("Load")}
                         </button>
                       </div>
                     );
@@ -564,9 +582,9 @@ export const CookingModal: React.FC<CookingModalProps> = ({
         </div>
 
         <div className="px-5 py-3 bg-white border-t border-amber-200 flex items-center justify-between text-xs text-amber-800">
-          <span>Tap to add, or hold & drag into the pot. Cooked meals feed {dogName} instantly!</span>
+          <span>{t("Tap to add, or hold & drag into the pot. Cooked meals feed {name} instantly!", { name: dogName })}</span>
           <button onClick={onClose} className="font-black hover:underline text-amber-950 cursor-pointer">
-            Done
+            {t("Done")}
           </button>
         </div>
       </div>
@@ -581,7 +599,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
             <IngredientIcon id={dragGhost.id} icon={dragGhost.icon} size={44} />
           </div>
           <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-950 text-white text-[10px] font-black whitespace-nowrap">
-            {dragGhost.name}
+            {t(dragGhost.name)}
           </div>
         </div>
       )}

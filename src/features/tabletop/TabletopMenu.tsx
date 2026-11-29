@@ -2,6 +2,7 @@ import React from "react";
 import { X, Dices, Package, ArrowRight } from "lucide-react";
 import { TABLETOP_GAMES, TABLETOP_PACKAGES, TabletopGameId } from "./tabletopData";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface TabletopMenuProps {
   dogName: string;
@@ -16,6 +17,7 @@ interface TabletopMenuProps {
  * (rectangle), tic-tac-toe (little square) and four-wins (long rectangle).
  */
 export const TabletopMenu: React.FC<TabletopMenuProps> = ({ dogName, onSelect, onClose }) => {
+  const t = useT();
   const pick = (id: TabletopGameId) => {
     sound.playButtonTap();
     onSelect(id);
@@ -29,16 +31,16 @@ export const TabletopMenu: React.FC<TabletopMenuProps> = ({ dogName, onSelect, o
           <div className="flex items-center gap-2.5">
             <Dices className="w-5 h-5 text-[#fbbf24]" />
             <div>
-              <h3 className="text-base font-black leading-none">Tabletop Games</h3>
+              <h3 className="text-base font-black leading-none">{t("Tabletop Games")}</h3>
               <p className="text-[11px] text-[#fed7aa] font-bold mt-0.5">
-                Play with {dogName} across the table
+                {t("Play with {name} across the table", { name: dogName })}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="p-2 rounded-xl bg-black/20 hover:bg-black/30 text-[#F2E8CF] transition-colors cursor-pointer"
-            aria-label="Close menu"
+            aria-label={t("Close menu")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -48,7 +50,7 @@ export const TabletopMenu: React.FC<TabletopMenuProps> = ({ dogName, onSelect, o
           {/* Section 1 — the three games, stacked over each other */}
           <section>
             <h4 className="text-xs font-black uppercase tracking-wider text-[#7c2d12] mb-2">
-              Free Games
+              {t("Free Games")}
             </h4>
             <div className="space-y-2.5">
               {TABLETOP_GAMES.map((game) => (
@@ -62,10 +64,10 @@ export const TabletopMenu: React.FC<TabletopMenuProps> = ({ dogName, onSelect, o
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-black text-sm text-[#386641] leading-tight">
-                      {game.name}
+                      {t(game.name)}
                     </span>
                     <span className="block text-[11px] text-[#386641]/70 leading-tight mt-0.5">
-                      {game.blurb}
+                      {t(game.blurb)}
                     </span>
                   </span>
                   <ArrowRight className="w-4 h-4 text-[#a16207] shrink-0 group-hover:translate-x-1 transition-transform" />
@@ -77,7 +79,7 @@ export const TabletopMenu: React.FC<TabletopMenuProps> = ({ dogName, onSelect, o
           <div className="flex items-center gap-2">
             <div className="h-px flex-1 bg-[#7c2d12]/15" />
             <span className="text-[10px] font-black uppercase tracking-widest text-[#7c2d12]/60">
-              on the table
+              {t("on the table")}
             </span>
             <div className="h-px flex-1 bg-[#7c2d12]/15" />
           </div>
@@ -85,7 +87,7 @@ export const TabletopMenu: React.FC<TabletopMenuProps> = ({ dogName, onSelect, o
           {/* Section 2 — the physical packages, at the end of the games */}
           <section>
             <h4 className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-[#7c2d12] mb-3">
-              <Package className="w-3.5 h-3.5" /> Game Packages
+              <Package className="w-3.5 h-3.5" /> {t("Game Packages")}
             </h4>
             <div className="flex items-end justify-center gap-4">
               {TABLETOP_PACKAGES.map((pkg) => (
@@ -93,7 +95,7 @@ export const TabletopMenu: React.FC<TabletopMenuProps> = ({ dogName, onSelect, o
                   key={pkg.id}
                   onClick={() => pick(pkg.id)}
                   className="group flex flex-col items-center gap-1.5 cursor-pointer"
-                  title={pkg.hint}
+                  title={t(pkg.hint)}
                 >
                   <span
                     className="relative block rounded-md shadow-md border-2 border-black/10 group-hover:scale-110 group-active:scale-95 transition-transform"
@@ -115,7 +117,7 @@ export const TabletopMenu: React.FC<TabletopMenuProps> = ({ dogName, onSelect, o
                     </span>
                   </span>
                   <span className="text-[11px] font-black text-[#386641] group-hover:text-[#7c2d12]">
-                    {pkg.name}
+                    {t(pkg.name)}
                   </span>
                 </button>
               ))}

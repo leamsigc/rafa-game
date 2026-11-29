@@ -13,6 +13,7 @@ import {
   CF_Tok, cfIndex, cfWinner, cfDropRow, cfSmartColumn,
 } from "./games/ConnectFour";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface Props {
   scene: ParkScene | null;
@@ -27,6 +28,7 @@ interface Props {
  * a small status + result overlay.
  */
 export const TabletopPlayView: React.FC<Props> = ({ scene, gameId, dogName, onBack }) => {
+  const t = useT();
   const meta = gameMeta(gameId);
   const [phase, setPhase] = useState<"build" | "play" | "over">("build");
   const [turn, setTurn] = useState<0 | 1>(0);
@@ -182,19 +184,19 @@ export const TabletopPlayView: React.FC<Props> = ({ scene, gameId, dogName, onBa
 
   const statusText =
     phase === "build"
-      ? `🔨 ${dogName} is building up the ${meta.name} board…`
+      ? t("🔨 {name} is building up the {game} board…", { name: dogName, game: t(meta.name) })
       : phase === "over"
         ? ""
         : turn === 0
-          ? "Your move — tap the board"
-          : `${dogName} is thinking… 🐾`;
+          ? t("Your move — tap the board")
+          : t("{name} is thinking… 🐾", { name: dogName });
 
   const banner =
     result?.kind === "you"
-      ? { title: "🎉 You win!", sub: `${dogName} wags and concedes. Champion!` }
+      ? { title: t("🎉 You win!"), sub: t("{name} wags and concedes. Champion!", { name: dogName }) }
       : result?.kind === "happy"
-        ? { title: `🦴 ${dogName} wins!`, sub: "Victory zoomies incoming. Rematch?" }
-        : { title: "🤝 It's a draw!", sub: "A perfectly matched pair." };
+        ? { title: t("🦴 {name} wins!", { name: dogName }), sub: t("Victory zoomies incoming. Rematch?") }
+        : { title: t("🤝 It's a draw!"), sub: t("A perfectly matched pair.") };
 
   return (
     <div className="fixed inset-0 z-40 pointer-events-none flex flex-col">
@@ -204,14 +206,14 @@ export const TabletopPlayView: React.FC<Props> = ({ scene, gameId, dogName, onBa
           onClick={onBack}
           className="pointer-events-auto flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black/45 hover:bg-black/65 text-[#ffedd5] font-bold text-sm border border-white/10 transition-colors cursor-pointer backdrop-blur"
         >
-          <ArrowLeft className="w-4 h-4" /> Games
+          <ArrowLeft className="w-4 h-4" /> {t("Games")}
         </button>
         <div className="px-3 py-1.5 rounded-xl bg-black/45 border border-white/10 text-center">
           <h3 className="text-sm font-black text-[#ffedd5] leading-none">
-            {meta.emoji} {meta.name}
+            {meta.emoji} {t(meta.name)}
           </h3>
           <p className="text-[10px] text-[#fed7aa] font-bold mt-0.5">
-            You {meta.youPiece} · {dogName} {meta.happyPiece}
+            {t("You {you} · {name} {happy}", { you: meta.youPiece, name: dogName, happy: meta.happyPiece })}
           </p>
         </div>
         <div className="w-20" />
@@ -231,7 +233,7 @@ export const TabletopPlayView: React.FC<Props> = ({ scene, gameId, dogName, onBa
         <div className="flex flex-col items-center gap-1.5 px-4 mt-2">
           <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 p-1 rounded-full bg-black/50 border border-white/15 backdrop-blur">
             <span className="px-2 text-[10px] font-black uppercase tracking-wider text-[#fed7aa]">
-              Happy's Elo
+              {t("Happy's Elo")}
             </span>
             {ELO_LEVELS.map((lvl) => (
               <button
@@ -245,19 +247,19 @@ export const TabletopPlayView: React.FC<Props> = ({ scene, gameId, dogName, onBa
                     /* ignore */
                   }
                 }}
-                title={lvl.blurb}
+                title={t(lvl.blurb)}
                 className={`px-3 py-1.5 rounded-full text-[11px] font-black transition-colors cursor-pointer ${
                   elo === lvl.elo
                     ? "bg-[#fbbf24] text-[#7c2d12] shadow"
                     : "text-white/75 hover:text-white hover:bg-white/10"
                 }`}
               >
-                {lvl.emoji} {lvl.label} · {lvl.elo}
+                {lvl.emoji} {t(lvl.label)} · {lvl.elo}
               </button>
             ))}
           </div>
           <p className="text-[10px] font-bold text-white/70 drop-shadow">
-            Drag to orbit the board · scroll to zoom in and scan the position
+            {t("Drag to orbit the board · scroll to zoom in and scan the position")}
           </p>
         </div>
       )}
@@ -276,13 +278,13 @@ export const TabletopPlayView: React.FC<Props> = ({ scene, gameId, dogName, onBa
                 onClick={restart}
                 className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#7c2d12] hover:bg-[#9a3412] text-[#F2E8CF] font-black text-sm transition-colors cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" /> Play again
+                <RotateCcw className="w-4 h-4" /> {t("Play again")}
               </button>
               <button
                 onClick={onBack}
                 className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-white border border-[#7c2d12]/20 text-[#386641] font-bold text-sm hover:bg-[#fffbeb] transition-colors cursor-pointer"
               >
-                <DoorOpen className="w-4 h-4" /> Back to games
+                <DoorOpen className="w-4 h-4" /> {t("Back to games")}
               </button>
             </div>
           </div>

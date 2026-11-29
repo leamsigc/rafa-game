@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { X } from "lucide-react";
 import { sound } from "../../utils/audio";
 import type { CafeItemDef } from "./CafeMenuModal";
+import { useT } from "../i18n/I18nContext";
 
 interface CafeServiceCutsceneProps {
   dogName: string;
@@ -30,9 +31,12 @@ export const CafeServiceCutscene: React.FC<CafeServiceCutsceneProps> = ({
   tableNumber,
   onDone,
 }) => {
+  const t = useT();
   const mountRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>("waiting");
-  const [caption, setCaption] = useState(`${dogName} is waiting at table ${tableNumber}…`);
+  const [caption, setCaption] = useState(
+    t("{name} is waiting at table {table}…", { name: dogName, table: tableNumber })
+  );
   const phaseRef = useRef<Phase>("waiting");
   const doneRef = useRef(false);
   const doneCb = useRef(onDone);
@@ -327,24 +331,32 @@ export const CafeServiceCutscene: React.FC<CafeServiceCutsceneProps> = ({
     const animate = () => {
       raf = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
-      const t = clock.elapsedTime;
+      const elapsed = clock.elapsedTime;
 
       // Phase transitions
-      if (phaseRef.current === "waiting" && t >= WAIT_END) {
+      if (phaseRef.current === "waiting" && elapsed >= WAIT_END) {
         setPhaseBoth("counter");
         sound.playSoftWoof();
-        showBubble(`Here's your ${item.name}! Table ${tableNumber}!`, server.group.position);
-      } else if (phaseRef.current === "counter" && t >= COUNTER_END) {
+        showBubble(
+          t("Here's your {item}! Table {table}!", {
+            item: t(item.name),
+            table: tableNumber,
+          }),
+          server.group.position
+        );
+      } else if (phaseRef.current === "counter" && elapsed >= COUNTER_END) {
         setPhaseBoth("walking");
-        setCaption("Following the server dog to your table…");
+        setCaption(t("Following the server dog to your table…"));
         if (bubble) {
           scene.remove(bubble);
           bubble = null;
         }
       } else if (phaseRef.current === "walking" && arrived) {
         setPhaseBoth("serving");
-        setCaption(`"Here's your ${item.name} — enjoy! 🐾"`);
-        showBubble("Here's your food — enjoy!", happy.group.position);
+        setCaption(
+          t('"Here\'s your {item} — enjoy! 🐾"', { item: t(item.name) })
+        );
+        showBubble(t("Here's your food — enjoy!"), happy.group.position);
         sound.playCrunch();
       }
 
@@ -380,9 +392,9 @@ export const CafeServiceCutscene: React.FC<CafeServiceCutsceneProps> = ({
       } else if (phaseRef.current === "serving") {
         // Present the tray at the table, Happy wags
         tray.position.lerp(trayServed, Math.min(1, dt * 3));
-        happy.tail.rotation.z = Math.sin(t * 12) * 0.5;
+        happy.tail.rotation.z = Math.sin(elapsed * 12) * 0.5;
         server.legs.forEach((l) => (l.rotation.x = 0));
-        if (t > COUNTER_END + servePath.length * 0.9 + 3.4) {
+        if (elapsed > COUNTER_END + servePath.length * 0.9 + 3.4) {
           finish();
         }
       } else if (phaseRef.current !== "walking") {
@@ -390,11 +402,11 @@ export const CafeServiceCutscene: React.FC<CafeServiceCutsceneProps> = ({
       }
 
       // Idle life
-      happy.tail.rotation.z = Math.sin(t * 6) * 0.28;
+      happy.tail.rotation.z = Math.sin(elapsed * 6) * 0.28;
       if (phaseRef.current === "waiting") {
-        happy.head.rotation.y = Math.sin(t * 2) * 0.25;
+        happy.head.rotation.y = Math.sin(elapsed * 2) * 0.25;
       }
-      server.tail.rotation.z = Math.sin(t * 7) * 0.3;
+      server.tail.rotation.z = Math.sin(elapsed * 7) * 0.3;
       void lastPhase;
 
       // ---- Camera per phase ----
@@ -441,7 +453,7 @@ export const CafeServiceCutscene: React.FC<CafeServiceCutsceneProps> = ({
       if (renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dogName, item.id, tableNumber]);
+  }, [dogName, item.id, item.name, tableNumber, t]);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-xs p-2 sm:p-4 animate-in fade-in duration-150">
@@ -450,17 +462,20 @@ export const CafeServiceCutscene: React.FC<CafeServiceCutsceneProps> = ({
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-amber-400 rounded-xl text-lg">☕</div>
             <div>
-              <h3 className="text-sm font-black leading-none">Happy Café — Dog Service</h3>
+              <h3 className="text-sm font-black leading-none">{t("Happy Café — Dog Service")}</h3>
               <p className="text-[11px] text-amber-100/70 mt-1">
-                {item.emoji} {item.name} · Table {tableNumber}
-                {phase === "walking" ? " · server dog POV 🎥" : ""}
+                {t("{item} · Table {table}", {
+                  item: `${item.emoji} ${t(item.name)}`,
+                  table: tableNumber,
+                })}
+                {phase === "walking" ? ` ${t("· server dog POV 🎥")}` : ""}
               </p>
             </div>
           </div>
           <button
             onClick={() => doneCb.current()}
             className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label="Skip"
+            aria-label={t("Skip")}
           >
             <X className="w-5 h-5" />
           </button>

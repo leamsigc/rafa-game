@@ -1,4 +1,5 @@
 import React from "react";
+import { useT } from "../i18n/I18nContext";
 
 /**
  * Realistic ingredient artwork so forest finds look like themselves:
@@ -12,9 +13,10 @@ export const IngredientIcon: React.FC<{ id: string; icon: string; size?: number 
   icon,
   size = 40,
 }) => {
+  const t = useT();
   if (id === "red_mushroom") {
     return (
-      <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="Red mushroom">
+      <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label={t("Red mushroom")}>
         <ellipse cx="24" cy="42" rx="10" ry="3" fill="#000" opacity="0.12" />
         <path d="M19 22 h10 l-1.5 16 a3 3 0 0 1 -3 2.6 h-1 a3 3 0 0 1 -3 -2.6 Z" fill="#f5e8d0" stroke="#d9c39a" strokeWidth="1.5" />
         <path d="M6 22 a18 14 0 0 1 36 0 c0 2.5 -2 4 -4.5 4 h-27 c-2.5 0 -4.5 -1.5 -4.5 -4 Z" fill="#dc2626" stroke="#991b1b" strokeWidth="1.5" />
@@ -29,7 +31,7 @@ export const IngredientIcon: React.FC<{ id: string; icon: string; size?: number 
   }
   if (id === "blueberry") {
     return (
-      <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="Blueberries">
+      <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label={t("Blueberries")}>
         <ellipse cx="24" cy="42" rx="11" ry="3" fill="#000" opacity="0.12" />
         <path d="M24 12 C 26 7, 31 5, 36 6 C 34 10, 29 12, 24 12 Z" fill="#22c55e" stroke="#15803d" strokeWidth="1.2" />
         <circle cx="17" cy="26" r="8.5" fill="#3730a3" stroke="#1e1b4b" strokeWidth="1.5" />
@@ -46,7 +48,7 @@ export const IngredientIcon: React.FC<{ id: string; icon: string; size?: number 
   }
   if (id === "yellow_acorn") {
     return (
-      <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="Golden acorn">
+      <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label={t("Golden acorn")}>
         <ellipse cx="24" cy="42" rx="10" ry="3" fill="#000" opacity="0.12" />
         <path d="M24 6 c1.5 0 2 1.2 1.6 2.4" stroke="#78350f" strokeWidth="2.2" strokeLinecap="round" fill="none" />
         <path d="M14 18 c0 -5 4.5 -8.5 10 -8.5 s10 3.5 10 8.5 c0 2 -1.5 3.2 -3.5 3.2 h-13 c-2 0 -3.5 -1.2 -3.5 -3.2 Z" fill="#a16207" stroke="#713f12" strokeWidth="1.5" />

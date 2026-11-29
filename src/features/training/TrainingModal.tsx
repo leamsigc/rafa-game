@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { X, GraduationCap, Zap, Award, Dumbbell } from "lucide-react";
 import { TRAINABLE_TRICKS, TrickId, trickTierFor, isTrickLearned } from "./trainingData";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 export interface TrainResult {
   trickId: TrickId;
@@ -37,6 +38,7 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
   onOpenSkillTree,
   onClose,
 }) => {
+  const t = useT();
   const [lastResult, setLastResult] = useState<TrainResult | null>(null);
   const [busyTrick, setBusyTrick] = useState<TrickId | null>(null);
 
@@ -59,16 +61,19 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
               <GraduationCap className="w-5 h-5 text-[#386641]" />
             </div>
             <div>
-              <h3 className="text-base font-black text-white leading-none">Train {dogName}</h3>
+              <h3 className="text-base font-black text-white leading-none">{t("Train {name}", { name: dogName })}</h3>
               <p className="text-xs text-[#F2E8CF]/80 mt-1">
-                Training Points: {trainingPoints} • Energy {dogEnergy}%
+                {t("Training Points: {points} • Energy {energy}%", {
+                  points: trainingPoints,
+                  energy: dogEnergy,
+                })}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="p-2 rounded-xl hover:bg-[#2c5234] transition-colors cursor-pointer"
-            aria-label="Close training"
+            aria-label={t("Close training")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -84,10 +89,15 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
               }`}
             >
               {lastResult.success
-                ? `🎉 Nailed it! +${lastResult.gain}% ${lastResult.trickId} (${lastResult.proficiency}%)${
-                    lastResult.leveledUp ? " — tier up! 🏅" : ""
-                  }`
-                : `🤔 Almost... ${dogName} got distracted. +${lastResult.gain}% effort. Try again!`}
+                ? t("🎉 Nailed it! +{gain}% {trick} ({proficiency}%)", {
+                    gain: lastResult.gain,
+                    trick: t(lastResult.trickId),
+                    proficiency: lastResult.proficiency,
+                  }) + (lastResult.leveledUp ? t(" — tier up! 🏅") : "")
+                : t("🤔 Almost... {name} got distracted. +{gain}% effort. Try again!", {
+                    name: dogName,
+                    gain: lastResult.gain,
+                  })}
             </div>
           )}
 
@@ -107,19 +117,19 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-sm font-black">“{trick.command}” — {trick.name}</h4>
+                      <h4 className="text-sm font-black">“{t(trick.command)}” — {t(trick.name)}</h4>
                       <span
                         className={`text-[10px] font-black px-2 py-0.5 rounded-full ${TIER_STYLES[tier]}`}
                       >
-                        {tier}
+                        {t(tier)}
                       </span>
                       {learned && (
                         <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#386641] text-[#F2E8CF] flex items-center gap-1">
-                          <Award className="w-3 h-3" /> Chat-ready
+                          <Award className="w-3 h-3" /> {t("Chat-ready")}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#386641]/75 mt-0.5">{trick.description}</p>
+                    <p className="text-xs text-[#386641]/75 mt-0.5">{t(trick.description)}</p>
                   </div>
                 </div>
 
@@ -144,13 +154,14 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
                 >
                   <Dumbbell className="w-4 h-4" />
                   {busyTrick === trick.id
-                    ? "Training..."
+                    ? t("Training...")
                     : tooTired
-                      ? `Too tired (−${trick.energyCost}% energy needed)`
-                      : `Train ${trick.name} (−${trick.energyCost}% energy)`}
+                      ? t("Too tired (−{cost}% energy needed)", { cost: trick.energyCost })
+                      : t("Train {name} (−{cost}% energy)", { name: t(trick.name), cost: trick.energyCost })}
                 </button>
                 <p className="mt-1.5 text-[11px] text-[#386641]/60 flex items-center gap-1">
-                  <Zap className="w-3 h-3" /> +{trick.xpReward} XP per session • Chat obeys at Skilled (40%+)
+                  <Zap className="w-3 h-3" />{" "}
+                  {t("+{xp} XP per session • Chat obeys at Skilled (40%+)", { xp: trick.xpReward })}
                 </p>
               </div>
             );
@@ -160,7 +171,7 @@ export const TrainingModal: React.FC<TrainingModalProps> = ({
             onClick={onOpenSkillTree}
             className="w-full py-2.5 rounded-xl text-xs font-black bg-[#A7C957]/30 hover:bg-[#A7C957]/50 text-[#386641] border border-[#6A994E]/30 transition cursor-pointer"
           >
-            ✨ Open full Skill Tree ({trainingPoints} points)
+            ✨ {t("Open full Skill Tree ({points} points)", { points: trainingPoints })}
           </button>
         </div>
       </div>

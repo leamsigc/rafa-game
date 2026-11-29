@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { X, Cake, PartyPopper } from "lucide-react";
-import { BirthdayDate, MONTH_NAMES, daysInMonth, formatBirthday } from "./birthdayData";
+import { BirthdayDate, MONTH_NAMES, daysInMonth } from "./birthdayData";
+import { useLanguage, useT } from "../i18n/I18nContext";
 
 interface BirthdaySalonModalProps {
   /** The currently saved birthday (month + day), if any. */
@@ -25,8 +26,15 @@ export const BirthdaySalonModal: React.FC<BirthdaySalonModalProps> = ({
   onPreviewParty,
   onClose,
 }) => {
+  const t = useT();
+  const language = useLanguage();
   const [month, setMonth] = useState<number | null>(saved ? saved.month : null);
   const [day, setDay] = useState<number | null>(saved ? saved.day : null);
+
+  const monthLabel = (m: number, style: "long" | "short") =>
+    new Intl.DateTimeFormat(language, { month: style }).format(new Date(2020, m, 1));
+  const formatDate = (m: number, d: number) =>
+    new Intl.DateTimeFormat(language, { month: "long", day: "numeric" }).format(new Date(2020, m, d));
 
   const maxDay = month === null ? 31 : daysInMonth(month);
   const canSave = month !== null && day !== null && day <= maxDay;
@@ -48,16 +56,16 @@ export const BirthdaySalonModal: React.FC<BirthdaySalonModalProps> = ({
               <Cake className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-black text-sm sm:text-base leading-tight">Birthday Cake Salon</h2>
+              <h2 className="font-black text-sm sm:text-base leading-tight">{t("Birthday Cake Salon")}</h2>
               <p className="text-[10px] sm:text-[11px] text-pink-100 font-bold">
-                Chef Biscuit 🐾 is taking your order
+                {t("Chef Biscuit 🐾 is taking your order")}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="p-2 rounded-xl hover:bg-pink-800/60 transition-colors cursor-pointer"
-            aria-label="Close birthday salon"
+            aria-label={t("Close birthday salon")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -66,20 +74,19 @@ export const BirthdaySalonModal: React.FC<BirthdaySalonModalProps> = ({
         {/* Body */}
         <div className="px-5 py-4 overflow-y-auto">
           <p className="text-xs sm:text-sm font-bold text-pink-900/80 mb-1">
-            “Woof! When’s the big day? Tell me the month and the day — no year needed, we dogs don’t
-            count those!” 🎂
+            {t("“Woof! When’s the big day? Tell me the month and the day — no year needed, we dogs don’t count those!” 🎂")}
           </p>
           {saved && (
             <p className="text-[11px] font-bold text-pink-600 mb-3">
-              Saved birthday: <span className="underline">{formatBirthday(saved)}</span>
-              {partyActive ? " — and it's party time right now! 🎉" : ""}
+              {t("Saved birthday:")} <span className="underline">{formatDate(saved.month, saved.day)}</span>
+              {partyActive ? ` ${t("— and it's party time right now! 🎉")}` : ""}
             </p>
           )}
 
           {/* Month picker */}
           <div className="mt-3">
             <p className="text-[11px] font-black uppercase tracking-wide text-pink-500 mb-1.5">
-              1. Pick a month
+              {t("1. Pick a month")}
             </p>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
               {MONTH_NAMES.map((name, m) => (
@@ -92,7 +99,7 @@ export const BirthdaySalonModal: React.FC<BirthdaySalonModalProps> = ({
                       : "bg-white text-pink-900 border-pink-200 hover:border-pink-400"
                   }`}
                 >
-                  {name.slice(0, 3)}
+                  {monthLabel(m, "short")}
                 </button>
               ))}
             </div>
@@ -101,7 +108,7 @@ export const BirthdaySalonModal: React.FC<BirthdaySalonModalProps> = ({
           {/* Day picker */}
           <div className="mt-4">
             <p className="text-[11px] font-black uppercase tracking-wide text-pink-500 mb-1.5">
-              2. Pick a day
+              {t("2. Pick a day")}
             </p>
             <div className="grid grid-cols-7 gap-1.5">
               {Array.from({ length: maxDay }, (_, i) => i + 1).map((d) => (
@@ -122,7 +129,7 @@ export const BirthdaySalonModal: React.FC<BirthdaySalonModalProps> = ({
               ))}
             </div>
             {month === null && (
-              <p className="text-[10px] font-bold text-pink-400 mt-1.5">Pick a month first 🐾</p>
+              <p className="text-[10px] font-bold text-pink-400 mt-1.5">{t("Pick a month first 🐾")}</p>
             )}
           </div>
         </div>
@@ -137,18 +144,12 @@ export const BirthdaySalonModal: React.FC<BirthdaySalonModalProps> = ({
                 ? "bg-[#db2777] hover:bg-[#be185d] text-white cursor-pointer"
                 : "bg-pink-200 text-pink-400 cursor-not-allowed"
             }`}
-            title={canSave ? "Save this special day" : "Pick a month and a day first"}
+            title={canSave ? t("Save this special day") : t("Pick a month and a day first")}
           >
             <Cake className="w-4 h-4" />
-            {canSave ? `Save ${MONTH_NAMES[month!]} ${day}` : "Save my birthday"}
-          </button>
-          <button
-            onClick={onPreviewParty}
-            className="flex-1 px-4 py-2.5 rounded-xl font-black text-xs sm:text-sm bg-[#facc15] hover:bg-[#eab308] text-yellow-950 shadow-md transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
-            title="Experience the birthday party right now"
-          >
-            <PartyPopper className="w-4 h-4" />
-            Celebrate today (preview)
+            {canSave
+              ? t("Save {date}", { date: formatDate(month!, day!) })
+              : t("Save my birthday")}
           </button>
         </div>
       </div>

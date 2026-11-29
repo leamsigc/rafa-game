@@ -4,6 +4,8 @@
  * lifetime counters used by the Achievements system.
  */
 
+import { translateText } from "../i18n/localeRegistry";
+
 const JOURNAL_KEY = "doghouse_journal_v1";
 
 export interface DayJournal {
@@ -108,21 +110,22 @@ export function getToday(): DayJournal {
 }
 
 /** Human-readable digest of the day, shown next to the recap player. */
-export function todaySummaryText(dogName: string): string {
+export function todaySummaryText(dogName: string, language = "en-US"): string {
+  const t = (key: string, vars?: Record<string, string | number>) => translateText(language, key, vars);
   const day = getToday();
   const c = day.counts;
   const bits: string[] = [];
-  if (c.feeds) bits.push(`${c.feeds} treat${c.feeds > 1 ? "s" : ""} eaten`);
-  if (c.fetches) bits.push(`${c.fetches} fetch ball${c.fetches > 1 ? "s" : ""} thrown`);
-  if (c.miniGames) bits.push(`${c.miniGames} mini-game${c.miniGames > 1 ? "s" : ""} played`);
-  if (c.trainingSessions) bits.push(`${c.trainingSessions} training session${c.trainingSessions > 1 ? "s" : ""}`);
-  if (c.pets) bits.push(`${c.pets} cuddle${c.pets > 1 ? "s" : ""}`);
-  if (c.chatMessages) bits.push(`${c.chatMessages} chat message${c.chatMessages > 1 ? "s" : ""}`);
-  if (c.photosTaken) bits.push(`${c.photosTaken} photo${c.photosTaken > 1 ? "s" : ""} taken`);
-  if (c.carRides) bits.push(`${c.carRides} car ride${c.carRides > 1 ? "s" : ""}`);
-  if (c.sleeps) bits.push(`${c.sleeps} nap${c.sleeps > 1 ? "s" : ""}`);
-  if (!bits.length) return `The day is still young — nothing logged yet. Play with ${dogName} and come back tonight! 🐾`;
-  return `Today so far: ${bits.join(" • ")}.`;
+  if (c.feeds) bits.push(t("{n} treat(s) eaten", { n: c.feeds }));
+  if (c.fetches) bits.push(t("{n} fetch ball(s) thrown", { n: c.fetches }));
+  if (c.miniGames) bits.push(t("{n} mini-game(s) played", { n: c.miniGames }));
+  if (c.trainingSessions) bits.push(t("{n} training session(s)", { n: c.trainingSessions }));
+  if (c.pets) bits.push(t("{n} cuddle(s)", { n: c.pets }));
+  if (c.chatMessages) bits.push(t("{n} chat message(s)", { n: c.chatMessages }));
+  if (c.photosTaken) bits.push(t("{n} photo(s) taken", { n: c.photosTaken }));
+  if (c.carRides) bits.push(t("{n} car ride(s)", { n: c.carRides }));
+  if (c.sleeps) bits.push(t("{n} nap(s)", { n: c.sleeps }));
+  if (!bits.length) return t("The day is still young — nothing logged yet. Play with {name} and come back tonight! 🐾", { name: dogName });
+  return t("Today so far: {list}.", { list: bits.join(" • ") });
 }
 
 /** Structured payload for the Gemini journal endpoint. */

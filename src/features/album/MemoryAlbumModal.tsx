@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { X, Camera, Star, Trash2, Heart, Images } from "lucide-react";
 import { MemoryPhoto } from "../../types/pet";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface MemoryAlbumModalProps {
   photos: MemoryPhoto[];
@@ -30,6 +31,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
   onDelete,
   onClose,
 }) => {
+  const t = useT();
   const [filter, setFilter] = useState<"all" | "favorites">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -47,9 +49,10 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
               <Images className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-black leading-tight">📸 Memory Album</h2>
+              <h2 className="text-base font-black leading-tight">{t("📸 Memory Album")}</h2>
               <p className="text-[11px] text-white/90">
-                {photos.length}/{maxPhotos} moments{favCount > 0 ? ` • ${favCount} ⭐ favorites` : ""}
+                {t("{count}/{max} moments", { count: photos.length, max: maxPhotos })}
+                {favCount > 0 ? t(" • {n} ⭐ favorites", { n: favCount }) : ""}
               </p>
             </div>
           </div>
@@ -60,11 +63,11 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
                 onTakeSnapshot();
               }}
               className="px-3 py-2 rounded-xl text-xs font-black bg-white/20 hover:bg-white/30 transition flex items-center gap-1.5 cursor-pointer"
-              title="Snap a new photo right now"
+              title={t("Snap a new photo right now")}
             >
-              <Camera className="w-4 h-4" /> Snap!
+              <Camera className="w-4 h-4" /> {t("Snap!")}
             </button>
-            <button onClick={onClose} className="p-2 rounded-full bg-white/15 hover:bg-white/30 transition cursor-pointer" aria-label="Close album">
+            <button onClick={onClose} className="p-2 rounded-full bg-white/15 hover:bg-white/30 transition cursor-pointer" aria-label={t("Close album")}>
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -78,7 +81,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
               filter === "all" ? "bg-[#386641] text-[#F2E8CF]" : "bg-amber-100 text-amber-900 hover:bg-amber-200"
             }`}
           >
-            All ({photos.length})
+            {t("All ({n})", { n: photos.length })}
           </button>
           <button
             onClick={() => setFilter("favorites")}
@@ -86,7 +89,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
               filter === "favorites" ? "bg-amber-500 text-white" : "bg-amber-100 text-amber-900 hover:bg-amber-200"
             }`}
           >
-            <Star className="w-3.5 h-3.5" /> Favorites ({favCount})
+            <Star className="w-3.5 h-3.5" /> {t("Favorites ({n})", { n: favCount })}
           </button>
         </div>
 
@@ -97,8 +100,8 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
               <div className="text-5xl">{filter === "favorites" ? "⭐" : "📷"}</div>
               <p className="text-sm font-bold text-amber-900">
                 {filter === "favorites"
-                  ? "No favorites yet — tap the star on a photo you love!"
-                  : "No memories yet — snap your first moment together!"}
+                  ? t("No favorites yet — tap the star on a photo you love!")
+                  : t("No memories yet — snap your first moment together!")}
               </p>
               {filter === "all" && (
                 <button
@@ -108,7 +111,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
                   }}
                   className="px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-black shadow-lg transition active:scale-95 flex items-center gap-2 cursor-pointer"
                 >
-                  <Camera className="w-4 h-4" /> Take a snapshot
+                  <Camera className="w-4 h-4" /> {t("Take a snapshot")}
                 </button>
               )}
             </div>
@@ -120,7 +123,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
                   className="group relative rounded-2xl overflow-hidden border border-amber-200 bg-white shadow-sm hover:shadow-md transition cursor-pointer"
                   onClick={() => setSelectedId(photo.id)}
                 >
-                  <img src={photo.dataUrl} alt={`${photo.dogName} memory`} className="w-full aspect-[4/3] object-cover" loading="lazy" />
+                  <img src={photo.dataUrl} alt={t("{name} memory", { name: photo.dogName })} className="w-full aspect-[4/3] object-cover" loading="lazy" />
                   {photo.favorite && (
                     <span className="absolute top-1.5 left-1.5 p-1 rounded-full bg-amber-400 text-white shadow">
                       <Star className="w-3.5 h-3.5 fill-current" />
@@ -128,10 +131,10 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
                   )}
                   <div className="p-2">
                     <p className="text-[11px] font-black truncate">
-                      {photo.dogName} • Lvl {photo.level}
+                      {t("{name} • Lvl {level}", { name: photo.dogName, level: photo.level })}
                     </p>
                     <p className="text-[10px] text-amber-800/80 truncate">
-                      {photo.emotionLabel} • {formatDate(photo.timestamp)}
+                      {t(photo.emotionLabel)} • {formatDate(photo.timestamp)}
                     </p>
                   </div>
                   <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
@@ -140,7 +143,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
                         e.stopPropagation();
                         onToggleFavorite(photo.id);
                       }}
-                      title={photo.favorite ? "Remove favorite" : "Mark favorite"}
+                      title={photo.favorite ? t("Remove favorite") : t("Mark favorite")}
                       className={`p-1.5 rounded-full shadow transition cursor-pointer ${
                         photo.favorite ? "bg-amber-400 text-white" : "bg-white/90 text-amber-600 hover:bg-white"
                       }`}
@@ -153,7 +156,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
                         onDelete(photo.id);
                         if (selectedId === photo.id) setSelectedId(null);
                       }}
-                      title="Delete photo"
+                      title={t("Delete photo")}
                       className="p-1.5 rounded-full bg-white/90 text-red-600 hover:bg-red-50 shadow transition cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -167,10 +170,10 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
 
         <div className="px-5 py-3 bg-white border-t border-amber-200 flex items-center justify-between text-xs text-amber-800 shrink-0">
           <span className="flex items-center gap-1">
-            <Heart className="w-3.5 h-3.5 text-rose-500" /> Snap anytime — photos stay on this device.
+            <Heart className="w-3.5 h-3.5 text-rose-500" /> {t("Snap anytime — photos stay on this device.")}
           </span>
           <button onClick={onClose} className="font-black hover:underline text-amber-950 cursor-pointer">
-            Done
+            {t("Done")}
           </button>
         </div>
 
@@ -182,12 +185,12 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
           >
             <img
               src={selected.dataUrl}
-              alt={`${selected.dogName} favorite moment`}
+              alt={t("{name} favorite moment", { name: selected.dogName })}
               className="max-w-full max-h-[70%] rounded-2xl shadow-2xl object-contain"
               onClick={(e) => e.stopPropagation()}
             />
             <p className="mt-3 text-white text-sm font-black">
-              {selected.dogName} • Lvl {selected.level} • {selected.emotionLabel}
+              {t("{name} • Lvl {level} • {emotion}", { name: selected.dogName, level: selected.level, emotion: t(selected.emotionLabel) })}
             </p>
             <p className="text-white/70 text-xs">{formatDate(selected.timestamp)}</p>
             <div className="mt-3 flex gap-2" onClick={(e) => e.stopPropagation()}>
@@ -198,7 +201,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
                 }`}
               >
                 <Star className={`w-4 h-4 ${selected.favorite ? "fill-current" : ""}`} />
-                {selected.favorite ? "Favorited!" : "Favorite"}
+                {selected.favorite ? t("Favorited!") : t("Favorite")}
               </button>
               <button
                 onClick={() => {
@@ -207,7 +210,7 @@ export const MemoryAlbumModal: React.FC<MemoryAlbumModalProps> = ({
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-black bg-white/15 text-white hover:bg-red-600 transition flex items-center gap-1.5 cursor-pointer"
               >
-                <Trash2 className="w-4 h-4" /> Delete
+                <Trash2 className="w-4 h-4" /> {t("Delete")}
               </button>
             </div>
           </div>

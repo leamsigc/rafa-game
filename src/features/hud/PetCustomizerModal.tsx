@@ -1,6 +1,7 @@
 import React from "react";
 import { X, Check, Palette } from "lucide-react";
 import { DogBreed } from "../../types/pet";
+import { useT } from "../i18n/I18nContext";
 
 interface PetCustomizerModalProps {
   currentBreed: DogBreed;
@@ -38,6 +39,7 @@ export const PetCustomizerModal: React.FC<PetCustomizerModalProps> = ({
   onUpdateName,
   onClose,
 }) => {
+  const t = useT();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
       <div className="relative w-full max-w-md bg-[#F2E8CF] border border-[#386641]/20 rounded-3xl shadow-2xl overflow-hidden text-[#386641] flex flex-col">
@@ -45,11 +47,12 @@ export const PetCustomizerModal: React.FC<PetCustomizerModalProps> = ({
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#386641]/20 bg-[#386641] text-[#F2E8CF]">
           <div className="flex items-center gap-2.5">
             <Palette className="w-5 h-5 text-[#A7C957]" />
-            <h3 className="text-base font-black text-white">Pet Styling & Breed</h3>
+            <h3 className="text-base font-black text-white">{t("Pet Styling & Breed")}</h3>
           </div>
           <button
             onClick={onClose}
             className="p-2 rounded-xl hover:bg-[#2c5234] text-[#F2E8CF] transition-colors"
+            aria-label={t("Close")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -59,7 +62,7 @@ export const PetCustomizerModal: React.FC<PetCustomizerModalProps> = ({
           {/* Pet Name Input */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#386641] mb-1.5">
-              Companion Name
+              {t("Companion Name")}
             </label>
             <input
               type="text"
@@ -73,7 +76,7 @@ export const PetCustomizerModal: React.FC<PetCustomizerModalProps> = ({
           {/* Breed Selection */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#386641] mb-2">
-              Select Breed & Fur Coat
+              {t("Select Breed & Fur Coat")}
             </label>
             <div className="grid grid-cols-1 gap-2.5">
               {BREEDS.map((breed) => {
@@ -92,9 +95,9 @@ export const PetCustomizerModal: React.FC<PetCustomizerModalProps> = ({
                       <span className="text-2xl">{breed.icon}</span>
                       <div>
                         <div className="text-sm font-black text-[#386641] leading-tight">
-                          {breed.name}
+                          {t(breed.name)}
                         </div>
-                        <div className="text-xs text-[#386641]/70">{breed.desc}</div>
+                        <div className="text-xs text-[#386641]/70">{t(breed.desc)}</div>
                       </div>
                     </div>
                     {isSelected && <Check className="w-4 h-4 text-[#386641]" />}
@@ -107,7 +110,7 @@ export const PetCustomizerModal: React.FC<PetCustomizerModalProps> = ({
           {/* Collar Colors */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-[#386641] mb-2">
-              Collar Color
+              {t("Collar Color")}
             </label>
             <div className="flex items-center gap-3 flex-wrap">
               {COLLAR_COLORS.map((color) => {
@@ -116,7 +119,7 @@ export const PetCustomizerModal: React.FC<PetCustomizerModalProps> = ({
                   <button
                     key={color.hex}
                     onClick={() => onUpdateCollar(color.hex)}
-                    title={color.name}
+                    title={t(color.name)}
                     className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95 ${
                       isSelected ? "ring-3 ring-[#386641] ring-offset-2 ring-offset-[#F2E8CF]" : ""
                     }`}
@@ -136,7 +139,7 @@ export const PetCustomizerModal: React.FC<PetCustomizerModalProps> = ({
             onClick={onClose}
             className="px-5 py-2.5 bg-[#386641] hover:bg-[#2c5234] active:bg-[#224028] text-[#F2E8CF] font-bold rounded-xl text-sm transition-all shadow-md active:scale-95 cursor-pointer"
           >
-            Apply Changes
+            {t("Apply Changes")}
           </button>
         </div>
       </div>

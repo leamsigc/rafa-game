@@ -3,6 +3,7 @@ import { Sun, Sunset, Moon } from "lucide-react";
 import { HolidayId } from "../../types/pet";
 import { getHolidayMeta } from "../seasonal/holidays";
 import { TimeOfDay, WeatherType } from "../dog3d/ParkScene";
+import { useT } from "../i18n/I18nContext";
 
 interface WeatherWidgetProps {
   weather: WeatherType;
@@ -25,6 +26,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   holiday,
   onCycleWeather,
 }) => {
+  const t = useT();
   const holidayMeta = getHolidayMeta(holiday);
   const festive = holiday !== "none";
 
@@ -44,7 +46,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   }
 
   // ---- Labels ----
-  const weatherLabel =
+  const weatherKey =
     holiday === "christmas"
       ? "Snowy"
       : weather === "sunny"
@@ -52,7 +54,10 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         : weather === "rainy"
           ? "Rainy"
           : "Snowy";
-  const timeLabel = timeOfDay === "day" ? "Day" : timeOfDay === "sunset" ? "Sunset" : "Night";
+  const timeKey = timeOfDay === "day" ? "Day" : timeOfDay === "sunset" ? "Sunset" : "Night";
+  const weatherLabel = t(weatherKey);
+  const timeLabel = t(timeKey);
+  const conditionLabel = t(`${weatherKey} ${timeKey}`);
 
   // ---- Time-of-day styling (gradient sky chip) ----
   let chipClass: string;
@@ -77,9 +82,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const TimeIcon = timeOfDay === "day" ? Sun : timeOfDay === "sunset" ? Sunset : Moon;
   const timeIconColor = timeOfDay === "day" ? "text-amber-500" : timeOfDay === "sunset" ? "text-rose-100" : "text-indigo-200";
 
+  const holidayName = holidayMeta ? t(holidayMeta.name) : "";
   const cycleTitle = festive
-    ? `${holidayMeta!.name} season • ${weatherLabel} ${timeLabel} — click to cycle the weather!`
-    : `${weatherLabel} ${timeLabel} — click to cycle the weather!`;
+    ? t("{holiday} season • {weather} — click to cycle the weather!", {
+        holiday: holidayName,
+        weather: conditionLabel,
+      })
+    : t("{weather} — click to cycle the weather!", { weather: conditionLabel });
 
   return (
     <>
@@ -97,11 +106,11 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         </span>
         <span className="hidden sm:flex flex-col items-start leading-none">
           <span className="text-[10px] font-black tracking-wide">
-            {weatherLabel} {timeLabel}
+            {conditionLabel}
           </span>
           {festive && (
             <span className="text-[8px] font-bold opacity-90 flex items-center gap-0.5 mt-0.5">
-              {holidayMeta!.emoji} {holidayMeta!.name}
+              {holidayMeta!.emoji} {holidayName}
             </span>
           )}
         </span>

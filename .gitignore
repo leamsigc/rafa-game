@@ -8,3 +8,5 @@ coverage/
 !.env.example
 doghouse_scoreboard.json
 .playwright-mcp
+# Local project archive, not part of the app bundle
+happy's-racing-car.zip

@@ -1,6 +1,7 @@
 import React from "react";
 import { X, Play, Trophy, Sparkles, Store } from "lucide-react";
 import { MiniGameType } from "../../types/pet";
+import { useT } from "../i18n/I18nContext";
 
 interface MiniGameSelectorModalProps {
   dogName: string;
@@ -83,6 +84,36 @@ const GAMES: GameCard[] = [
     buttonLabel: "Dig",
     buttonClass: "bg-[#6b4423] hover:bg-[#5a3a1f] text-[#F2E8CF]",
   },
+  {
+    type: "trickRecall",
+    icon: "🧠",
+    title: "Trick Recall",
+    blurb: `Watch ${"{dog}"} perform a trick sequence, then repeat it from memory. Five rounds of Simon-says!`,
+    perk: "Sequence memory • Happy performs every trick live",
+    perkIcon: <Sparkles className="w-3 h-3 text-cyan-400" />,
+    buttonLabel: "Play",
+    buttonClass: "bg-[#6d28d9] hover:bg-[#5b21b6] text-white",
+  },
+  {
+    type: "tugOfWar",
+    icon: "🪢",
+    title: "Tug of War",
+    blurb: `A rapid-tapping duel! Drag the rope past the middle before the stubborn rival drags it back.`,
+    perk: "Reflex challenge • coins + XP for every pull",
+    perkIcon: <Trophy className="w-3 h-3 text-orange-400" />,
+    buttonLabel: "Pull!",
+    buttonClass: "bg-[#c2410c] hover:bg-[#9a3412] text-white",
+  },
+  {
+    type: "gardenMatch",
+    icon: "🌿",
+    title: "Garden Match",
+    blurb: `A match-3 puzzle! Swap neighbouring pieces, make rockets, bombs, propellers and rainbows, then clear grass, crates, ice and chains before the moves run out.`,
+    perk: "Power-up combos • limited moves • goal-based levels",
+    perkIcon: <Sparkles className="w-3 h-3 text-emerald-500" />,
+    buttonLabel: "Match",
+    buttonClass: "bg-[#15803d] hover:bg-[#166534] text-white",
+  },
 ];
 
 export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
@@ -93,6 +124,7 @@ export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
   onOpenGalaxyArcade,
   onClose,
 }) => {
+  const t = useT();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
       <div className="relative w-full max-w-lg bg-[#F2E8CF] border border-[#386641]/20 rounded-3xl shadow-2xl overflow-hidden text-[#386641] flex flex-col max-h-[90vh]">
@@ -103,8 +135,8 @@ export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
               🎮
             </div>
             <div>
-              <h3 className="text-base font-black text-white">Park Mini-Games</h3>
-              <p className="text-xs text-[#F2E8CF]/80">Play together with {dogName} to earn coins & boosts!</p>
+              <h3 className="text-base font-black text-white">{t("Park Mini-Games")}</h3>
+              <p className="text-xs text-[#F2E8CF]/80">{t("Play together with {dog} to earn coins & boosts!", { dog: dogName })}</p>
             </div>
           </div>
           <button
@@ -125,10 +157,9 @@ export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
                 🕹️
               </div>
               <div className="min-w-0">
-                <h4 className="text-sm font-bold text-white">Galaxy Arcade</h4>
+                <h4 className="text-sm font-bold text-white">{t("Galaxy Arcade")}</h4>
                 <p className="text-xs text-violet-200/90 mt-0.5">
-                  Teleport to a neon galaxy world — arcade machines with real playable games!
-                  (Also reachable from the bedroom arcade machine 🌌)
+                  {t("Teleport to a neon galaxy world — arcade machines with real playable games! (Also reachable from the bedroom arcade machine 🌌)")}
                 </p>
               </div>
             </div>
@@ -136,7 +167,7 @@ export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
               onClick={onOpenGalaxyArcade}
               className="px-4 py-2 rounded-xl bg-white text-violet-800 hover:bg-violet-100 font-black text-xs shadow transition-transform active:scale-95 shrink-0 cursor-pointer"
             >
-              Teleport 🌌
+              {t("Teleport 🌌")}
             </button>
           </div>
           {GAMES.map((g) => (
@@ -153,10 +184,10 @@ export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
                   {g.icon}
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-sm font-bold text-[#386641]">{g.title}</h4>
-                  <p className="text-xs text-[#386641]/75 mt-0.5">{g.blurb.replace("{dog}", dogName)}</p>
+                  <h4 className="text-sm font-bold text-[#386641]">{t(g.title)}</h4>
+                  <p className="text-xs text-[#386641]/75 mt-0.5">{t(g.blurb, { dog: dogName })}</p>
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6A994E] mt-1">
-                    {g.perkIcon} {g.perk}
+                    {g.perkIcon} {t(g.perk)}
                   </span>
                 </div>
               </div>
@@ -165,7 +196,7 @@ export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
                 className={`px-4 py-2 font-bold text-xs rounded-xl flex items-center gap-1.5 shrink-0 shadow transition-transform active:scale-95 cursor-pointer ${g.buttonClass}`}
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                {g.buttonLabel}
+                {t(g.buttonLabel)}
               </button>
             </div>
           ))}
@@ -177,9 +208,9 @@ export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
                 🛍️
               </div>
               <div>
-                <h4 className="text-sm font-black text-white">Bone Rush Store</h4>
+                <h4 className="text-sm font-black text-white">{t("Bone Rush Store")}</h4>
                 <p className="text-xs text-white/85">
-                  Bone designs, trail effects & runner costumes — 💰 {boneBalance} bones banked
+                  {t("Bone designs, trail effects & runner costumes — 💰 {bones} bones banked", { bones: boneBalance })}
                 </p>
               </div>
             </div>
@@ -187,7 +218,7 @@ export const MiniGameSelectorModal: React.FC<MiniGameSelectorModalProps> = ({
               onClick={onOpenBoneRushStore}
               className="px-4 py-2 bg-white text-amber-700 hover:bg-amber-50 font-black text-xs rounded-xl flex items-center gap-1.5 shrink-0 shadow transition-transform active:scale-95 cursor-pointer"
             >
-              <Store className="w-3.5 h-3.5" /> Store
+              <Store className="w-3.5 h-3.5" /> {t("Store")}
             </button>
           </div>
         </div>

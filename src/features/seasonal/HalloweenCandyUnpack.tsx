@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { X, Check } from "lucide-react";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 export interface CandyLine {
   id: string;
@@ -28,6 +29,7 @@ export const HalloweenCandyUnpack: React.FC<HalloweenCandyUnpackProps> = ({
   candies,
   onDone,
 }) => {
+  const t = useT();
   const mountRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>("pour");
   const doneRef = useRef(false);
@@ -148,7 +150,7 @@ export const HalloweenCandyUnpack: React.FC<HalloweenCandyUnpackProps> = ({
       cx.fillStyle = "#fde68a";
       cx.font = "bold 44px sans-serif";
       cx.textAlign = "center";
-      cx.fillText("🍬 HALLOWEEN HAUL 🍬", 256, 80);
+      cx.fillText(t("🍬 HALLOWEEN HAUL 🍬"), 256, 80);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
       sprite.scale.set(3.2, 0.8, 1);
       sprite.position.set(0, 4.6, -2.4);
@@ -241,7 +243,7 @@ export const HalloweenCandyUnpack: React.FC<HalloweenCandyUnpackProps> = ({
       if (renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dogName, totalPieces]);
+  }, [dogName, totalPieces, t]);
 
   const finish = () => {
     if (doneRef.current) return;
@@ -256,14 +258,14 @@ export const HalloweenCandyUnpack: React.FC<HalloweenCandyUnpackProps> = ({
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-amber-400 rounded-xl text-lg">🍬</div>
             <div>
-              <h3 className="text-sm font-black leading-none">Kitchen Counter — Unpack the Haul</h3>
-              <p className="text-[11px] text-amber-100/70 mt-1">Happy tips his bucket over… everything is 3D!</p>
+              <h3 className="text-sm font-black leading-none">{t("Kitchen Counter — Unpack the Haul")}</h3>
+              <p className="text-[11px] text-amber-100/70 mt-1">{t("Happy tips his bucket over… everything is 3D!")}</p>
             </div>
           </div>
           <button
             onClick={finish}
             className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label="Close"
+            aria-label={t("Close")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -273,7 +275,7 @@ export const HalloweenCandyUnpack: React.FC<HalloweenCandyUnpackProps> = ({
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 p-6 text-center">
               <div className="text-4xl mb-2">🍬</div>
               <h4 className="text-xl font-black text-amber-300">
-                {dogName} says: &ldquo;We got…&rdquo;
+                {t("{name} says: “We got…”", { name: dogName })}
               </h4>
               <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[30vh] overflow-y-auto">
                 {candies.map((c) => (
@@ -282,25 +284,25 @@ export const HalloweenCandyUnpack: React.FC<HalloweenCandyUnpackProps> = ({
                     className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 text-sm font-bold"
                   >
                     <span className="text-lg">{c.icon}</span>
-                    <span>{c.name}</span>
+                    <span>{t(c.name)}</span>
                     <span className="text-amber-300">×{c.count}</span>
                   </li>
                 ))}
-                {candies.length === 0 && <li className="text-sm text-white/70">…an empty bucket! 😅</li>}
+                {candies.length === 0 && <li className="text-sm text-white/70">{t("…an empty bucket! 😅")}</li>}
               </ul>
               <button
                 onClick={finish}
                 className="mt-5 px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#1b1208] font-black text-sm cursor-pointer active:scale-95 transition-transform flex items-center gap-2"
               >
-                <Check className="w-4 h-4" /> Store the candy
+                <Check className="w-4 h-4" /> {t("Store the candy")}
               </button>
             </div>
           )}
         </div>
         <div className="px-4 py-3 bg-[#2b1c12] border-t border-white/10 text-center text-xs font-bold text-amber-100/90">
           {phase === "pour"
-            ? "Wait for it… the candy is tumbling out onto the counter! 🍬"
-            : "All stored — Happy had a very good Halloween. 🎃"}
+            ? t("Wait for it… the candy is tumbling out onto the counter! 🍬")
+            : t("All stored — Happy had a very good Halloween. 🎃")}
         </div>
       </div>
     </div>

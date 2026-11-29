@@ -34,7 +34,20 @@ export interface MpSnapshot {
   scores: MpScore[];
 }
 
+export interface RaceInvitePayload {
+  dogName: string;
+  message: string;
+  trackId?: string;
+  accepted?: boolean;
+}
+
 export type MpClientEvent =
+  | {
+      type: "custom";
+      from: string;
+      kind: "race_invite" | "race_invite_response" | "race_track_vote";
+      payload: RaceInvitePayload;
+    }
   | { type: "joined"; snapshot: MpSnapshot; you: string }
   | { type: "member_joined"; member: MpMemberState; snapshot: MpSnapshot }
   | { type: "member_left"; id: string; snapshot: MpSnapshot }
@@ -130,5 +143,24 @@ export class MultiplayerClient {
 
   updateProfile(profile: MpProfile) {
     this.send({ type: "profile_update", profile });
+  }
+
+  /** Send a custom game message to one member, or to the whole group with "*". */
+  sendCustom(to: string, kind: string, payload: Record<string, unknown>) {
+    this.send({ type: "custom", to, kind, payload });
+  }
+
+  /** "This Happy, {dogName}, wants to play with you, a race car match." */
+  inviteToRace(to: string, dogName: string, message: string) {
+    this.sendCustom(to, "race_invite", { dogName, message });
+  }
+
+  respondToRaceInvite(from: string, accepted: boolean, dogName: string) {
+    this.sendCustom(from, "race_invite_response", { dogName, accepted, message: "" });
+  }
+
+  /** Agree on a track together before the race starts. */
+  voteRaceTrack(trackId: string) {
+    this.sendCustom("*", "race_track_vote", { dogName: "", message: "", trackId });
   }
 }

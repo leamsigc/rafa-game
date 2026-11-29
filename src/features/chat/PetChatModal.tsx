@@ -26,6 +26,7 @@ import {
   resetAudioSchedule,
 } from "../../utils/geminiLiveVoice";
 import { VoiceJournal } from "./VoiceJournal";
+import { useT } from "../i18n/I18nContext";
 import type { LanguageId } from "../i18n/i18n";
 import {
   getCommunityButtonLabel,
@@ -66,6 +67,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
   onClose,
   onTriggerDogAction,
 }) => {
+  const t = useT();
   const [activeTab, setActiveTab] = useState<"chat" | "live" | "journal">("chat");
   const holidayMeta = getHolidayMeta(holiday);
   const communityLink = getCommunityLink(language);
@@ -74,7 +76,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
       id: "initial",
       sender: "dog",
       text:
-        (holidayMeta?.chatGreeting ?? getCommunityGreeting(language, petStats.name)).replace(
+        (holidayMeta?.chatGreeting ? t(holidayMeta.chatGreeting) : getCommunityGreeting(language, petStats.name)).replace(
           "{name}",
           petStats.name
         ),
@@ -93,7 +95,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
 
   // Gemini Live Voice State
   const [isLiveActive, setIsLiveActive] = useState<boolean>(false);
-  const [liveStatusText, setLiveStatusText] = useState<string>("Ready to talk");
+  const [liveStatusText, setLiveStatusText] = useState<string>(() => t("Ready to talk"));
   const [isDogSpeaking, setIsDogSpeaking] = useState<boolean>(false);
 
   const liveSessionRef = useRef<GeminiLiveSession | null>(null);
@@ -135,7 +137,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
       const res = await fetch("/api/pet/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, language }),
       });
 
       if (res.ok) {
@@ -201,6 +203,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: textToSend,
+          language,
           petState: {
             name: petStats.name,
             energy: petStats.energy,
@@ -223,7 +226,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
       }
 
       const data = await response.json();
-      const reply = data.reply || "*Happy bark and tail wag* Woof!";
+      const reply = data.reply || t("*Happy bark and tail wag* Woof!");
       const detectedAction = data.detectedAction as DogAction | null;
 
       const dogMsg: ChatMessage = {
@@ -248,7 +251,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
       const fallbackMsg: ChatMessage = {
         id: `dog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         sender: "dog",
-        text: `*Tilts head and lets out a soft joyful woof* Woof! I always love hearing your voice, best friend!`,
+        text: t("*Tilts head and lets out a soft joyful woof* Woof! I always love hearing your voice, best friend!"),
         timestamp: Date.now(),
       };
       setMessages((prev) => [...prev, fallbackMsg]);
@@ -264,24 +267,24 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
       liveSessionRef.current?.stop();
       liveSessionRef.current = null;
       setIsLiveActive(false);
-      setLiveStatusText("Live conversation paused");
+      setLiveStatusText(t("Live conversation paused"));
       setIsDogSpeaking(false);
     } else {
-      setLiveStatusText("Connecting to live voice...");
+      setLiveStatusText(t("Connecting to live voice..."));
       const session = new GeminiLiveSession();
 
       session.onStatusChange = (active) => {
         setIsLiveActive(active);
         if (active) {
           setLiveStatusText(
-            `Listening... Say "${petStats.name} sit", "Who's a good boy", or "Dance!"`
+            t("Listening... Say \"{name} sit\", \"Who's a good boy\", or \"Dance!\"", { name: petStats.name })
           );
         }
       };
 
       session.onAudioReceived = () => {
         setIsDogSpeaking(true);
-        setLiveStatusText(`${petStats.name} is speaking!`);
+        setLiveStatusText(t("{name} is speaking!", { name: petStats.name }));
         setTimeout(() => setIsDogSpeaking(false), 2000);
       };
 
@@ -298,10 +301,14 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
         else if (lower.includes("zoom")) onTriggerDogAction("zoomies");
         else if (lower.includes("howl") || lower.includes("awoo")) onTriggerDogAction("howl");
         else if (lower.includes("paw") || lower.includes("shake")) onTriggerDogAction("handshake");
+        else if (lower.includes("wave") || lower.includes("hello")) onTriggerDogAction("wave");
+        else if (lower.includes("beg") || lower.includes("please")) onTriggerDogAction("beg");
+        else if (lower.includes("dead") || lower.includes("flop")) onTriggerDogAction("playdead");
+        else if (lower.includes("yawn") || lower.includes("sleepy")) onTriggerDogAction("yawn");
       };
 
       session.onError = () => {
-        setLiveStatusText("Live voice ready via audio fallback.");
+        setLiveStatusText(t("Live voice ready via audio fallback."));
       };
 
       const success = await session.start();
@@ -309,7 +316,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
         liveSessionRef.current = session;
         setIsLiveActive(true);
       } else {
-        setLiveStatusText("Microphone access needed for live streaming.");
+        setLiveStatusText(t("Microphone access needed for live streaming."));
       }
     }
   };
@@ -332,14 +339,19 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-black text-white leading-none">
-                  {petStats.name} Chat
+                  {t("{name} Chat", { name: petStats.name })}
                 </h3>
                 <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full bg-[#A7C957] text-[#386641]">
                   {petStats.name}
                 </span>
               </div>
               <p className="text-xs text-[#F2E8CF]/80 mt-0.5">
-                {emotionMeta.emoji} Feeling {emotionMeta.label} • Energy {petStats.energy}% • {petStats.happiness}% Joy
+                {t("{emoji} Feeling {emotion} • Energy {energy}% • {joy}% Joy", {
+                  emoji: emotionMeta.emoji,
+                  emotion: t(emotionMeta.label),
+                  energy: petStats.energy,
+                  joy: petStats.happiness,
+                })}
               </p>
             </div>
           </div>
@@ -347,7 +359,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => setSpeechEnabled(!speechEnabled)}
-              title={speechEnabled ? "Mute Voice" : "Enable Voice"}
+              title={speechEnabled ? t("Mute Voice") : t("Enable Voice")}
               className="p-2 rounded-xl hover:bg-[#2c5234] text-[#F2E8CF] transition-colors cursor-pointer"
             >
               {speechEnabled ? (
@@ -376,7 +388,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
                   : "bg-white/80 hover:bg-white text-[#386641]"
               }`}
             >
-              Chat & Commands
+              {t("Chat & Commands")}
             </button>
             <button
               onClick={() => {
@@ -390,7 +402,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
               }`}
             >
               <Radio className="w-3 h-3 animate-pulse" />
-              <span>{petStats.name} Voice</span>
+              <span>{t("{name} Voice", { name: petStats.name })}</span>
             </button>
             <button
               onClick={() => setActiveTab("journal")}
@@ -399,10 +411,10 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
                   ? "bg-[#6A994E] text-white shadow-xs"
                   : "bg-white/80 hover:bg-white text-[#386641]"
               }`}
-              title={`${petStats.name} summarizes your day & reads it aloud`}
+              title={t("{name} summarizes your day & reads it aloud", { name: petStats.name })}
             >
               <BookOpen className="w-3 h-3" />
-              <span>Voice Journal 🎙️</span>
+              <span>{t("Voice Journal 🎙️")}</span>
             </button>
           </div>
 
@@ -413,7 +425,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
                   isLiveActive ? "bg-[#6A994E] animate-ping" : "bg-[#BC4749]"
                 }`}
               />
-              {isLiveActive ? "Live Connected" : "Off"}
+              {isLiveActive ? t("Live Connected") : t("Off")}
             </span>
           )}
         </div>
@@ -438,7 +450,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
                 />
               </div>
 
-              <h3 className="text-base font-black text-[#386641]">Talk with {petStats.name}</h3>
+              <h3 className="text-base font-black text-[#386641]">{t("Talk with {name}", { name: petStats.name })}</h3>
               <p className="text-xs font-medium text-[#386641]/80 leading-relaxed">
                 {liveStatusText}
               </p>
@@ -476,24 +488,24 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
                 {isLiveActive ? (
                   <>
                     <MicOff className="w-5 h-5" />
-                    <span>Mute Microphone & Pause Live</span>
+                    <span>{t("Mute Microphone & Pause Live")}</span>
                   </>
                 ) : (
                   <>
                     <Mic className="w-5 h-5" />
-                    <span>Start Talking with {petStats.name}</span>
+                    <span>{t("Start Talking with {name}", { name: petStats.name })}</span>
                   </>
                 )}
               </button>
 
               <div className="text-[11px] text-[#386641]/70 font-semibold">
-                Try saying: "Sit down", "Roll over", "Do a tap dance", or "Good boy!"
+                {t("Try saying: \"Sit down\", \"Roll over\", \"Do a tap dance\", or \"Good boy!\"")}
               </div>
             </div>
           </div>
         ) : activeTab === "journal" ? (
           /* VOICE JOURNAL — the dog's daily audio recap */
-          <VoiceJournal petStats={petStats} holiday={holiday} />
+          <VoiceJournal petStats={petStats} holiday={holiday} language={language} />
         ) : (
           /* TEXT & COMMANDS STREAM */
           <>
@@ -591,7 +603,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
                           {m.actionTriggered && (
                             <div className="flex items-center gap-1 text-[11px] font-bold text-[#386641] bg-[#A7C957]/40 border border-[#6A994E]/40 px-2 py-0.5 rounded-full mt-1.5 w-fit">
                               <Sparkles className="w-3 h-3 text-[#386641]" />
-                              Triggered: {m.actionTriggered.toUpperCase()}
+                              {t("Triggered: {action}", { action: m.actionTriggered.toUpperCase() })}
                             </div>
                           )}
                         </div>
@@ -612,7 +624,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
                     className="w-8 h-8 rounded-full object-cover border border-[#BC4749] shrink-0"
                   />
                   <div className="bg-white border border-[#386641]/15 rounded-2xl rounded-tl-xs px-3.5 py-2 text-xs text-[#386641] flex items-center gap-2 shadow-xs">
-                    <span className="font-semibold">{petStats.name} is perking ears...</span>
+                    <span className="font-semibold">{t("{name} is perking ears...", { name: petStats.name })}</span>
                     <span className="flex gap-1">
                       <span
                         className="w-1.5 h-1.5 bg-[#6A994E] rounded-full animate-bounce"
@@ -639,11 +651,11 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
               {QUICK_PROMPTS.map((prompt, i) => (
                 <button
                   key={`quick-prompt-${i}-${prompt}`}
-                  onClick={() => handleSendMessage(prompt)}
+                  onClick={() => handleSendMessage(t(prompt))}
                   disabled={isLoading}
                   className="text-xs shrink-0 px-3 py-1.5 bg-white hover:bg-[#F2E8CF] active:bg-[#e8dcb8] text-[#386641] rounded-full border border-[#386641]/20 font-bold transition-colors shadow-xs cursor-pointer"
                 >
-                  {prompt}
+                  {t(prompt)}
                 </button>
               ))}
             </div>
@@ -660,7 +672,7 @@ export const PetChatModal: React.FC<PetChatModalProps> = ({
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder={`Talk to ${petStats.name}... (e.g. "Sit down", "I love you!")`}
+                placeholder={t('Talk to {name}... (e.g. "Sit down", "I love you!")', { name: petStats.name })}
                 disabled={isLoading}
                 className="flex-1 bg-white border border-[#386641]/25 rounded-xl px-4 py-2.5 text-sm text-[#386641] placeholder-[#386641]/50 focus:outline-none focus:border-[#386641] focus:ring-1 focus:ring-[#386641] transition-colors"
               />

@@ -2,6 +2,7 @@ import React from "react";
 import { X, Plus, Coins, Zap, Heart } from "lucide-react";
 import { AVAILABLE_TREATS } from "./treatsData";
 import { TreatItem } from "../../types/pet";
+import { useT } from "../i18n/I18nContext";
 import treatsImage from "../../assets/images/treats_plate_1788547316465.jpg";
 
 interface TreatsTrayProps {
@@ -23,6 +24,7 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
   onBuy,
   onClose,
 }) => {
+  const t = useT();
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4 animate-in fade-in duration-150">
       <div className="relative w-full max-w-xl bg-[#F2E8CF] border border-[#386641]/20 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden text-[#386641] flex flex-col max-h-[90vh]">
@@ -30,7 +32,7 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
         <div className="relative h-28 w-full overflow-hidden bg-[#F2E8CF]">
           <img
             src={treatsImage}
-            alt="Gourmet Treats"
+            alt={t("Gourmet Treats")}
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover opacity-60 filter brightness-95"
           />
@@ -48,15 +50,15 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
           <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between">
             <div>
               <span className="text-xs font-black uppercase tracking-wider text-[#6A994E]">
-                Canine Pantry
+                {t("Canine Pantry")}
               </span>
               <h2 className="text-xl font-black text-[#386641] leading-tight">
-                Feed Treats to {dogName}
+                {t("Feed Treats to {name}", { name: dogName })}
               </h2>
             </div>
             <div className="flex items-center gap-1.5 px-3 py-1 bg-[#A7C957]/40 border border-[#6A994E]/40 rounded-full text-[#386641] font-black text-sm backdrop-blur">
               <Coins className="w-4 h-4 text-[#D4A373]" />
-              <span>{coins} Coins</span>
+              <span>{t("{coins} Coins", { coins })}</span>
             </div>
           </div>
         </div>
@@ -65,7 +67,7 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
         <div className="px-5 py-3 bg-[#F2E8CF]/80 border-b border-[#386641]/15 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Zap className="w-4 h-4 text-[#6A994E]" />
-            <span className="text-xs text-[#386641] font-bold">Current Energy Level:</span>
+            <span className="text-xs text-[#386641] font-bold">{t("Current Energy Level:")}</span>
           </div>
           <div className="flex items-center gap-3">
             <div className="w-32 h-2 bg-[#386641]/15 rounded-full overflow-hidden">
@@ -97,22 +99,22 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
                 {/* Details */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-bold text-[#386641] truncate">{treat.name}</h4>
+                    <h4 className="text-sm font-bold text-[#386641] truncate">{t(treat.name)}</h4>
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#A7C957]/30 text-[#386641] border border-[#6A994E]/25">
                       x{count}
                     </span>
                   </div>
                   <p className="text-xs text-[#386641]/80 line-clamp-1 mt-0.5">
-                    {treat.description}
+                    {t(treat.description)}
                   </p>
 
                   {/* Stat badges */}
                   <div className="flex items-center gap-3 mt-1.5">
                     <span className="text-xs font-bold text-[#6A994E] flex items-center gap-1">
-                      <Zap className="w-3 h-3" /> +{treat.energyBoost}% Energy
+                      <Zap className="w-3 h-3" /> {t("+{n}% Energy", { n: treat.energyBoost })}
                     </span>
                     <span className="text-xs font-bold text-[#BC4749] flex items-center gap-1">
-                      <Heart className="w-3 h-3" /> +{treat.happinessBoost}% Joy
+                      <Heart className="w-3 h-3" /> {t("+{n}% Joy", { n: treat.happinessBoost })}
                     </span>
                   </div>
                 </div>
@@ -124,7 +126,7 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
                       onClick={() => onFeed(treat)}
                       className="px-4 py-2 bg-[#386641] hover:bg-[#2c5234] active:bg-[#224028] text-[#F2E8CF] font-bold text-xs rounded-xl shadow-md transition-transform active:scale-95"
                     >
-                      Feed Now
+                      {t("Feed Now")}
                     </button>
                   ) : (
                     <button
@@ -137,7 +139,7 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
                       }`}
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Buy {treat.cost}c
+                      {t("Buy {cost}c", { cost: treat.cost })}
                     </button>
                   )}
 
@@ -145,7 +147,7 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
                     <button
                       onClick={() => onBuy(treat)}
                       disabled={!canAfford}
-                      title={`Buy 1 more for ${treat.cost} coins`}
+                      title={t("Buy 1 more for {cost} coins", { cost: treat.cost })}
                       className={`p-2 rounded-xl text-xs font-bold border transition-colors ${
                         canAfford
                           ? "border-[#386641]/20 hover:bg-[#F2E8CF] text-[#386641]"
@@ -163,12 +165,12 @@ export const TreatsTray: React.FC<TreatsTrayProps> = ({
 
         {/* Footer */}
         <div className="px-5 py-3.5 bg-[#F2E8CF] border-t border-[#386641]/15 flex items-center justify-between text-xs text-[#386641]/80">
-          <span>Earn coins playing Fetch and Agility mini-games!</span>
+          <span>{t("Earn coins playing Fetch and Agility mini-games!")}</span>
           <button
             onClick={onClose}
             className="text-[#386641] hover:text-[#2c5234] font-bold hover:underline"
           >
-            Done
+            {t("Done")}
           </button>
         </div>
       </div>

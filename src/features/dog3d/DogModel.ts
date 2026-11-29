@@ -89,6 +89,11 @@ export class Dog3D {
   // Visual Accessories (Bowtie, Hat, Crown, Sunglasses, Scarf, Bell)
   private accessories: Map<string, THREE.Object3D> = new Map();
   private currentAccessoryId?: string;
+  /** Real clothing layered OVER the body — independent of the hat slot. */
+  private outfits: Map<string, THREE.Group> = new Map();
+  private currentOutfitId?: string;
+  /** A folded newspaper carried in the mouth until the trainer takes it. */
+  private newspaperGroup: THREE.Group | null = null;
 
   private breed: DogBreed = "golden";
   private collarColorHex: number = 0xe11d48; // Rose red collar
@@ -577,8 +582,38 @@ export class Dog3D {
     this.headMesh.add(witchGroup);
     this.accessories.set("witchhat", witchGroup);
 
+    // 7. Hero Shield — a little round shield buckled to Happy's side.
+    const shieldGroup = new THREE.Group();
+    const steel = new THREE.MeshStandardMaterial({ color: 0xbfd3e0, metalness: 0.65, roughness: 0.28 });
+    const goldTrim = new THREE.MeshStandardMaterial({ color: 0xf2c14e, metalness: 0.75, roughness: 0.25 });
+    const shieldDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.07, 20), steel);
+    shieldDisc.rotation.z = Math.PI / 2;
+    shieldGroup.add(shieldDisc);
+    const shieldRim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 24), goldTrim);
+    shieldRim.rotation.y = Math.PI / 2;
+    shieldGroup.add(shieldRim);
+    const shieldBoss = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), goldTrim);
+    shieldBoss.position.x = -0.055;
+    shieldGroup.add(shieldBoss);
+    // Little paw emblem painted on the face.
+    const pawPad = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshStandardMaterial({ color: 0xbc4749, roughness: 0.5 }));
+    pawPad.scale.set(0.5, 1.2, 1);
+    pawPad.position.set(-0.055, 0.09, 0);
+    shieldGroup.add(pawPad);
+    shieldGroup.position.set(-0.7, 0.02, -0.12);
+    shieldGroup.rotation.z = -0.12;
+    shieldGroup.visible = false;
+    this.bodyMesh.add(shieldGroup);
+    this.accessories.set("shield", shieldGroup);
+
+    this.buildOutfits();
+    this.buildNewspaper();
+
     if (this.currentAccessoryId) {
       this.setAccessory(this.currentAccessoryId);
+    }
+    if (this.currentOutfitId) {
+      this.setOutfit(this.currentOutfitId);
     }
 
     // Rebuild the holiday hat after a breed change (headMesh was recreated)
@@ -587,6 +622,157 @@ export class Dog3D {
     if (this.currentHolidayHat !== "none") {
       this.setHolidayHat(this.currentHolidayHat as "santa" | "party");
     }
+  }
+
+  /** Build the little folded paper that sticks out of Happy's mouth. */
+  private buildNewspaper() {
+    const g = new THREE.Group();
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 160;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#f6efdd";
+    ctx.fillRect(0, 0, 256, 160);
+    ctx.fillStyle = "#2d2a22";
+    ctx.fillRect(0, 0, 256, 34);
+    ctx.fillStyle = "#f6efdd";
+    ctx.font = "bold 22px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("HAPPY NEWS", 128, 25);
+    ctx.fillStyle = "#6b6250";
+    for (let i = 0; i < 4; i += 1) {
+      ctx.fillRect(16 + (i % 2) * 132, 50 + Math.floor(i / 2) * 44, 108, 6);
+      ctx.fillRect(16 + (i % 2) * 132, 64 + Math.floor(i / 2) * 44, 84, 4);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const paper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 0.38, 0.035),
+      [
+        new THREE.MeshStandardMaterial({ color: 0xe8dfc8, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ color: 0xe8dfc8, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ color: 0xe8dfc8, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ color: 0xe8dfc8, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }),
+        new THREE.MeshStandardMaterial({ color: 0xd8cdb4, roughness: 1 }),
+      ]
+    );
+    paper.castShadow = true;
+    g.add(paper);
+    g.position.set(0, -0.24, 0.92);
+    g.rotation.set(0.35, 0, 0.15);
+    g.visible = false;
+    this.headMesh.add(g);
+    this.newspaperGroup = g;
+  }
+
+  /** Show or hide the newspaper in Happy's mouth. */
+  public setNewspaper(visible: boolean) {
+    if (this.newspaperGroup) this.newspaperGroup.visible = visible;
+  }
+
+  /**
+   * Real outfits are overlay geometry parented to the BODY (not the head),
+   * so they can be worn together with a hat. The dog's torso is an X-long
+   * barrel (CylinderGeometry rotated Z, radius ~0.55), so garments use the
+   * same orientation with a slightly larger radius to sit over the fur.
+   */
+  private buildOutfits() {
+    this.outfits.clear();
+    const makeGarment = (
+      id: string,
+      color: number,
+      opts: { hem?: number; stripe?: number; belt?: boolean; cape?: boolean } = {}
+    ) => {
+      const g = new THREE.Group();
+      // Main sweater/suit body wrapped around the torso.
+      const shell = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.62, 0.56, 1.22, 18, 1, true),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide })
+      );
+      shell.geometry.rotateZ(Math.PI / 2);
+      shell.position.set(0, 0, -0.15);
+      shell.castShadow = true;
+      g.add(shell);
+      // Knitted cuffs at both ends of the barrel.
+      if (opts.hem !== undefined) {
+        [-0.61, 0.61].forEach((x) => {
+          const cuff = new THREE.Mesh(
+            new THREE.TorusGeometry(0.59, 0.07, 8, 18),
+            new THREE.MeshStandardMaterial({ color: opts.hem!, roughness: 0.9 })
+          );
+          cuff.rotation.y = Math.PI / 2;
+          cuff.position.set(x, 0, -0.15);
+          g.add(cuff);
+        });
+      }
+      if (opts.stripe !== undefined) {
+        [-0.34, 0.02, 0.38].forEach((x) => {
+          const stripe = new THREE.Mesh(
+            new THREE.TorusGeometry(0.615, 0.035, 8, 18),
+            new THREE.MeshStandardMaterial({ color: opts.stripe!, roughness: 0.8 })
+          );
+          stripe.rotation.y = Math.PI / 2;
+          stripe.position.set(x, 0, -0.15);
+          g.add(stripe);
+        });
+      }
+      if (opts.belt) {
+        const belt = new THREE.Mesh(
+          new THREE.TorusGeometry(0.63, 0.055, 8, 20),
+          new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 })
+        );
+        belt.rotation.y = Math.PI / 2;
+        belt.position.set(0.18, 0, -0.15);
+        g.add(belt);
+        const buckle = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.14, 0.05),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.3 })
+        );
+        buckle.position.set(0.18, 0.02, 0.5);
+        g.add(buckle);
+      }
+      if (opts.cape) {
+        const cape = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.05, 1.15, 1, 1),
+          new THREE.MeshStandardMaterial({
+            color: 0xbc4749, side: THREE.DoubleSide, roughness: 0.7,
+          })
+        );
+        cape.position.set(0, 0.12, -0.85);
+        cape.rotation.x = -0.18;
+        g.add(cape);
+        const clasp = new THREE.Mesh(
+          new THREE.SphereGeometry(0.1, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.5 })
+        );
+        clasp.position.set(0, 0.42, 0.52);
+        g.add(clasp);
+      }
+      // Turtleneck collar, so the garment reads as clothing from the front.
+      const collar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.4, 0.08, 8, 16),
+        new THREE.MeshStandardMaterial({ color: opts.hem ?? 0xf8fafc, roughness: 0.9 })
+      );
+      collar.rotation.x = -0.35;
+      collar.position.set(0, 0.32, 0.62);
+      g.add(collar);
+      g.visible = false;
+      this.bodyMesh.add(g);
+      this.outfits.set(id, g);
+    };
+
+    makeGarment("sweater", 0x166534, { hem: 0xf2e8cf, stripe: 0xa7c957 });
+    makeGarment("santasuit", 0xdc2626, { hem: 0xf8fafc, belt: true });
+    makeGarment("superhero", 0x2563eb, { hem: 0xfacc15, cape: true });
+  }
+
+  /** Wear an outfit over the body, independently of the hat/accessory slot. */
+  public setOutfit(outfitId?: string) {
+    this.currentOutfitId = outfitId;
+    this.outfits.forEach((obj, key) => {
+      obj.visible = key === outfitId;
+    });
   }
 
   /**
@@ -823,6 +1009,18 @@ export class Dog3D {
         break;
       case "cozy":
         this.animateCozy(elapsed);
+        break;
+      case "wave":
+        this.animateWave(elapsed);
+        break;
+      case "beg":
+        this.animateBeg(elapsed);
+        break;
+      case "playdead":
+        this.animatePlayDead(elapsed);
+        break;
+      case "yawn":
+        this.animateYawn(elapsed);
         break;
       default:
         this.animateIdle(elapsed);
@@ -1230,5 +1428,75 @@ export class Dog3D {
 
     // Trembling soulful tail
     this.tailBase.rotation.set(0.3, Math.sin(time * 8) * 0.3, 0);
+  }
+
+  /** Sitting and enthusiastically waving one front paw at the trainer. */
+  private animateWave(time: number) {
+    this.bodyMesh.position.y = 0.72;
+    this.bodyMesh.rotation.set(0, 0, 0);
+    this.neckMesh.rotation.set(0.12, 0, 0);
+    this.headMesh.rotation.set(0.18, Math.sin(time * 3) * 0.08, 0);
+    const wave = Math.sin(time * 9) * 0.45;
+    this.frontRightLeg.rotation.set(2.2 + wave, 0, 0.2);
+    this.frontLeftLeg.rotation.set(0.42, 0, 0);
+    this.backLeftLeg.rotation.set(1.4, 0.2, 0);
+    this.backRightLeg.rotation.set(1.4, -0.2, 0);
+    const wag = Math.sin(time * 7) * 0.5;
+    this.tailBase.rotation.set(0.35, wag, 0);
+    this.tailMid.rotation.y = wag * 0.7;
+    this.tongueMesh.visible = true;
+    this.jawMesh.position.y = -0.25;
+  }
+
+  /** Sitting upright on hind legs with both paws up, hoping for a snack. */
+  private animateBeg(time: number) {
+    this.bodyMesh.position.y = 1.05 + Math.sin(time * 3) * 0.04;
+    this.bodyMesh.rotation.x = -0.75;
+    this.neckMesh.rotation.set(0.2, 0, 0);
+    this.headMesh.rotation.set(0.32 + Math.sin(time * 2.5) * 0.05, 0, 0);
+    const beg = Math.sin(time * 5) * 0.14;
+    this.frontLeftLeg.rotation.set(2.0 + beg, 0, -0.25);
+    this.frontRightLeg.rotation.set(2.0 - beg, 0, 0.25);
+    this.backLeftLeg.rotation.set(0.9, 0.15, 0);
+    this.backRightLeg.rotation.set(0.9, -0.15, 0);
+    const wag = Math.sin(time * 12) * 0.55;
+    this.tailBase.rotation.set(0.5, wag, 0);
+    this.tailMid.rotation.y = wag * 0.8;
+    this.tongueMesh.visible = true;
+    this.jawMesh.position.y = -0.26;
+  }
+
+  /** Flops stiffly onto his side, tongue out — the classic play-dead gag. */
+  private animatePlayDead(time: number) {
+    this.bodyMesh.position.y = 0.38;
+    this.bodyMesh.rotation.set(0, 0, Math.PI / 2 + Math.sin(time * 1.5) * 0.04);
+    this.neckMesh.rotation.set(0, 0, 0);
+    this.headMesh.rotation.set(0, 0, -0.25);
+    this.frontLeftLeg.rotation.set(0.15, 0, 0.2);
+    this.frontRightLeg.rotation.set(0.15, 0, -0.2);
+    this.backLeftLeg.rotation.set(-0.3, 0, 0.12);
+    this.backRightLeg.rotation.set(-0.3, 0, -0.12);
+    this.tailBase.rotation.set(0, Math.sin(time * 2) * 0.12, 0);
+    this.tailMid.rotation.y = 0;
+    this.tongueMesh.visible = true;
+    this.tongueMesh.position.z = 0.55;
+    this.jawMesh.position.y = -0.3;
+  }
+
+  /** Long, sleepy yawn: head tips back, jaw wide, front legs stretch out. */
+  private animateYawn(time: number) {
+    const p = Math.min(1, this.actionProgress / 1.1);
+    const stretch = Math.sin(p * Math.PI);
+    this.bodyMesh.position.y = 0.95 + stretch * 0.12;
+    this.bodyMesh.rotation.x = stretch * 0.18;
+    this.neckMesh.rotation.set(-0.2 * stretch, 0, 0);
+    this.headMesh.rotation.set(0.5 * stretch + Math.sin(time * 2) * 0.02, 0, 0);
+    this.frontLeftLeg.rotation.set(-0.5 * stretch, 0, 0);
+    this.frontRightLeg.rotation.set(-0.5 * stretch, 0, 0);
+    this.backLeftLeg.rotation.set(0.25 * stretch, 0.15, 0);
+    this.backRightLeg.rotation.set(0.25 * stretch, -0.15, 0);
+    this.tailBase.rotation.set(0.15, Math.sin(time * 1.6) * 0.18, 0);
+    this.jawMesh.position.y = -0.2 - stretch * 0.18;
+    this.tongueMesh.visible = stretch > 0.35;
   }
 }

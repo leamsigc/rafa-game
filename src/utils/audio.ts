@@ -843,6 +843,35 @@ class SoundEngine {
     osc.stop(now + 0.05);
   }
 
+  /**
+   * Nintendo-Switch-style "ding" when a save file is chosen.
+   * Two glassy sine bells: E6 → A6, with a soft tail.
+   */
+  public playSelectDing() {
+    if (!this.settings.sfxEnabled) return;
+    const ctx = this.getContext();
+    if (!ctx || !this.sfxGain) return;
+
+    const notes = [
+      { freq: 1318.51, at: 0, dur: 0.5, vol: 0.24 },
+      { freq: 1760.0, at: 0.11, dur: 0.62, vol: 0.2 },
+    ];
+    notes.forEach(({ freq, at, dur, vol }) => {
+      const start = ctx.currentTime + at;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(vol, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(gain);
+      gain.connect(this.sfxGain!);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    });
+  }
+
   /** Mechanical lamp switch / pull chain click */
   public playLightSwitch() {
     if (!this.settings.sfxEnabled) return;

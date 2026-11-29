@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { X, ChevronLeft, ChevronRight, ScrollText, PawPrint } from "lucide-react";
+import { useT } from "../i18n/I18nContext";
 
 interface TutorialStep {
   icon: string;
@@ -77,6 +78,7 @@ interface TutorialModalProps {
 }
 
 export const TutorialModal: React.FC<TutorialModalProps> = ({ dogName, onClose }) => {
+  const t = useT();
   const [step, setStep] = useState(0);
   const current = STEPS[step];
   const atEnd = step >= STEPS.length - 1;
@@ -91,16 +93,16 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ dogName, onClose }
               <ScrollText className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-black text-sm sm:text-base leading-tight">Town Hall Tutorial</h2>
+              <h2 className="font-black text-sm sm:text-base leading-tight">{t("Town Hall Tutorial")}</h2>
               <p className="text-[10px] sm:text-[11px] text-amber-100 font-bold">
-                Bruno the clerk dog 🐾 shows you the ropes
+                {t("Bruno the clerk dog 🐾 shows you the ropes")}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="p-2 rounded-xl hover:bg-amber-900/50 transition-colors cursor-pointer"
-            aria-label="Close tutorial"
+            aria-label={t("Close tutorial")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -112,7 +114,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ dogName, onClose }
             <button
               key={i}
               onClick={() => setStep(i)}
-              aria-label={`Go to step ${i + 1}`}
+              aria-label={t("Go to step {n}", { n: i + 1 })}
               className={`h-1.5 rounded-full transition-all cursor-pointer ${
                 i === step ? "w-6 bg-[#7c4a03]" : "w-1.5 bg-amber-300 hover:bg-amber-400"
               }`}
@@ -126,13 +128,13 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ dogName, onClose }
             <div className="text-5xl sm:text-6xl leading-none select-none" aria-hidden>
               {current.icon}
             </div>
-            <h3 className="text-lg sm:text-xl font-black text-[#5c3603]">{current.title}</h3>
+            <h3 className="text-lg sm:text-xl font-black text-[#5c3603]">{t(current.title)}</h3>
             <p className="text-xs sm:text-sm font-semibold leading-relaxed text-[#5c4a2e] max-w-md">
-              {current.text}
+              {t(current.text)}
             </p>
             {step === 0 && (
               <p className="text-[11px] font-bold text-amber-700/80 mt-1">
-                This tour is about your pup, <span className="underline">{dogName}</span>.
+                {t("This tour is about your pup,")} <span className="underline">{dogName}</span>.
               </p>
             )}
           </div>
@@ -145,7 +147,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ dogName, onClose }
             disabled={step === 0}
             className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border-2 border-amber-200 hover:border-amber-400 disabled:opacity-40 disabled:cursor-not-allowed font-black text-xs transition-all cursor-pointer active:scale-95"
           >
-            <ChevronLeft className="w-4 h-4" /> Back
+            <ChevronLeft className="w-4 h-4" /> {t("Back")}
           </button>
           <div className="flex-1 text-center text-[11px] font-black text-amber-700">
             {step + 1} / {STEPS.length}
@@ -155,14 +157,14 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ dogName, onClose }
               onClick={onClose}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#7c4a03] hover:bg-[#5c3603] text-[#fdf6e3] font-black text-xs shadow-md transition-all cursor-pointer active:scale-95"
             >
-              <PawPrint className="w-4 h-4" /> Let's go!
+              <PawPrint className="w-4 h-4" /> {t("Let's go!")}
             </button>
           ) : (
             <button
               onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#7c4a03] hover:bg-[#5c3603] text-[#fdf6e3] font-black text-xs shadow-md transition-all cursor-pointer active:scale-95"
             >
-              Next <ChevronRight className="w-4 h-4" />
+              {t("Next")} <ChevronRight className="w-4 h-4" />
             </button>
           )}
         </div>

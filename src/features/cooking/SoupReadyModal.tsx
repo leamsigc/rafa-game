@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { X, Zap, Heart, Utensils, Sparkles, ChefHat } from "lucide-react";
 import { CookingJob } from "../../types/pet";
 import { sound } from "../../utils/audio";
+import { useT } from "../i18n/I18nContext";
 
 interface SoupReadyModalProps {
   job: CookingJob;
@@ -15,6 +16,7 @@ interface SoupReadyModalProps {
  * drops down, showing the soup name + its special effects.
  */
 export const SoupReadyModal: React.FC<SoupReadyModalProps> = ({ job, dogName, onServe, onClose }) => {
+  const t = useT();
   const [phase, setPhase] = useState<"spin" | "lid" | "reveal">("spin");
 
   useEffect(() => {
@@ -39,11 +41,11 @@ export const SoupReadyModal: React.FC<SoupReadyModalProps> = ({ job, dogName, on
               <ChefHat className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-black leading-tight">🍲 Soup's ready!</h2>
-              <p className="text-[11px] text-amber-100">Fresh from the pot for {dogName}</p>
+              <h2 className="text-base font-black leading-tight">🍲 {t("Soup's ready!")}</h2>
+              <p className="text-[11px] text-amber-100">{t("Fresh from the pot for {name}", { name: dogName })}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-full bg-white/15 hover:bg-white/30 transition" aria-label="Close">
+          <button onClick={onClose} className="p-2 rounded-full bg-white/15 hover:bg-white/30 transition" aria-label={t("Close")}>
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -86,7 +88,11 @@ export const SoupReadyModal: React.FC<SoupReadyModalProps> = ({ job, dogName, on
             </div>
           </div>
           <p className="text-[11px] font-bold text-amber-800/80 h-4">
-            {phase === "spin" ? "The pot is turning..." : phase === "lid" ? "The lid is sliding off..." : "Ta-daa! Dinner is served! ✨"}
+            {phase === "spin"
+              ? t("The pot is turning...")
+              : phase === "lid"
+                ? t("The lid is sliding off...")
+                : t("Ta-daa! Dinner is served! ✨")}
           </p>
           <style>{`@keyframes potspin { 0% { transform: translateX(-50%) rotate(0deg);} 30% { transform: translateX(-50%) rotate(-14deg);} 55% { transform: translateX(-50%) rotate(12deg);} 80% { transform: translateX(-50%) rotate(-6deg);} 100% { transform: translateX(-50%) rotate(0deg);} }`}</style>
         </div>
@@ -96,19 +102,20 @@ export const SoupReadyModal: React.FC<SoupReadyModalProps> = ({ job, dogName, on
           <div className="bg-white border border-amber-200 rounded-2xl p-4 shadow-sm text-center">
             <div className="text-4xl">{job.recipeIcon}</div>
             <h3 className="text-lg font-black mt-1 flex items-center justify-center gap-1.5">
-              {job.recipeName}
+              {t(job.recipeName)}
               <Sparkles className="w-4 h-4 text-amber-500" />
             </h3>
-            <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">{job.description}</p>
+            <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">{t(job.description)}</p>
             <div className="flex items-center justify-center gap-3 mt-3 text-xs font-black flex-wrap">
               <span className="flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                <Zap className="w-3.5 h-3.5" /> +{job.energyBoost}% energy
+                <Zap className="w-3.5 h-3.5" /> {t("+{n}% energy", { n: job.energyBoost })}
               </span>
               <span className="flex items-center gap-1 text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-full">
-                <Heart className="w-3.5 h-3.5" /> +{job.happinessBoost}% joy
+                <Heart className="w-3.5 h-3.5" /> {t("+{n}% joy", { n: job.happinessBoost })}
               </span>
               <span className="flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
-                <Utensils className="w-3.5 h-3.5" /> −{job.hungerReduction}% hunger • +{job.xp} XP
+                <Utensils className="w-3.5 h-3.5" />{" "}
+                {t("−{n}% hunger • +{xp} XP", { n: job.hungerReduction, xp: job.xp })}
               </span>
             </div>
           </div>
@@ -121,7 +128,7 @@ export const SoupReadyModal: React.FC<SoupReadyModalProps> = ({ job, dogName, on
                 : "bg-amber-950/10 text-amber-950/35 cursor-wait"
             }`}
           >
-            🐶 Serve to {dogName}!
+            🐶 {t("Serve to {name}!", { name: dogName })}
           </button>
         </div>
       </div>

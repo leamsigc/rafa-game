@@ -6,6 +6,7 @@ import {
   getMissionProgress,
   type MissionDef,
 } from "./dailyMissions";
+import { useT } from "../i18n/I18nContext";
 
 interface DailyMissionsModalProps {
   /** Award the claimed reward to the trainer's stats. */
@@ -18,6 +19,7 @@ interface DailyMissionsModalProps {
  * progress from the Day Journal and a Claim button once it's complete.
  */
 export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({ onClaim, onClose }) => {
+  const t = useT();
   const [, setNonce] = useState(0);
   const { defs, claimed } = getDailyMissions();
   const claimedSet = new Set(claimed);
@@ -41,16 +43,19 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({ onClaim,
               📋
             </div>
             <div>
-              <h3 className="text-base font-black text-white leading-none">Daily Missions</h3>
+              <h3 className="text-base font-black text-white leading-none">{t("Daily Missions")}</h3>
               <p className="text-[11px] text-[#F2E8CF]/80 mt-1">
-                {doneCount}/{defs.length} complete today · resets each day at midnight
+                {t("{done}/{total} complete today · resets each day at midnight", {
+                  done: doneCount,
+                  total: defs.length,
+                })}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label="Close daily missions"
+            aria-label={t("Close daily missions")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -83,12 +88,12 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({ onClaim,
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <h4 className="text-[13px] font-black text-[#386641] truncate">{m.title}</h4>
+                    <h4 className="text-[13px] font-black text-[#386641] truncate">{t(m.title)}</h4>
                     <span className="text-[10px] font-black text-amber-700 flex items-center gap-0.5">
                       <Coins className="w-3 h-3" /> {m.coins}
                     </span>
                   </div>
-                  <p className="text-[11px] font-bold text-[#386641]/65 leading-tight">{m.description}</p>
+                  <p className="text-[11px] font-bold text-[#386641]/65 leading-tight">{t(m.description)}</p>
                   {!isClaimed && (
                     <div className="mt-1.5 flex items-center gap-2">
                       <div className="flex-1 h-1.5 bg-[#386641]/10 rounded-full overflow-hidden">
@@ -102,7 +107,7 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({ onClaim,
                 </div>
                 {isClaimed ? (
                   <span className="shrink-0 text-[11px] font-black text-[#6A994E] flex items-center gap-1">
-                    <Check className="w-3.5 h-3.5" /> Done
+                    <Check className="w-3.5 h-3.5" /> {t("Done")}
                   </span>
                 ) : (
                   <button
@@ -116,11 +121,11 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({ onClaim,
                   >
                     {complete ? (
                       <>
-                        <Gift className="w-3.5 h-3.5" /> Claim
+                        <Gift className="w-3.5 h-3.5" /> {t("Claim")}
                       </>
                     ) : (
                       <>
-                        <Sparkles className="w-3.5 h-3.5" /> In progress
+                        <Sparkles className="w-3.5 h-3.5" /> {t("In progress")}
                       </>
                     )}
                   </button>
@@ -133,13 +138,13 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({ onClaim,
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-[#386641]/15 bg-white/50 flex items-center justify-between gap-3">
           <span className="text-[10px] font-bold text-[#386641]/60">
-            Come back every day for three new missions! 🐾
+            {t("Come back every day for three new missions! 🐾")}
           </span>
           <button
             onClick={onClose}
             className="px-5 py-2.5 rounded-xl bg-[#386641] hover:bg-[#2c5234] text-[#F2E8CF] font-bold text-xs shadow-md transition-colors cursor-pointer"
           >
-            Close
+            {t("Close")}
           </button>
         </div>
       </div>

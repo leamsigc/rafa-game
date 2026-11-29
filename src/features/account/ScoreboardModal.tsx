@@ -3,6 +3,7 @@ import { X, Trophy, ShieldCheck, RefreshCw } from "lucide-react";
 import { fetchScoreboard, ScoreboardEntry, submitScore } from "./AccountService";
 import { sound } from "../../utils/audio";
 import { discoveredBreeds } from "../journal/breedData";
+import { useT } from "../i18n/I18nContext";
 
 interface ScoreboardModalProps {
   dogName: string;
@@ -28,6 +29,8 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
   onClose,
   onLinkAccount,
 }) => {
+  const t = useT();
+  const unlinkedName = t("You (unlinked)");
   const [entries, setEntries] = useState<ScoreboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [lastRefresh, setLastRefresh] = useState(Date.now());
@@ -37,7 +40,7 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
     (async () => {
       // Auto-submit my own entry so the board always includes me
       await submitScore({
-        trainerName: accountName || "You (unlinked)",
+        trainerName: accountName || unlinkedName,
         pupName: dogName,
         level,
         xp,
@@ -59,7 +62,7 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
   // Dynamic real-time sorting: level first, then XP
   const sorted = [...entries].sort((a, b) => b.level - a.level || b.xp - a.xp);
   const myIndex = sorted.findIndex(
-    (e) => e.pupName === dogName && (e.trainerName === (accountName || "You (unlinked)"))
+    (e) => e.pupName === dogName && (e.trainerName === (accountName || unlinkedName))
   );
 
   return (
@@ -72,16 +75,16 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
               <Trophy className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <h3 className="text-base font-black">Online Scoreboard</h3>
+              <h3 className="text-base font-black">{t("Online Scoreboard")}</h3>
               <p className="text-[11px] text-white/85 font-medium">
-                {loading ? "Syncing global trainers..." : `${sorted.length} trainers ranked`}
+                {loading ? t("Syncing global trainers...") : t("{n} trainers ranked", { n: sorted.length })}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => { sound.playButtonTap(); setLastRefresh(Date.now()); setLoading(true); }}
-              title="Refresh rankings"
+              title={t("Refresh rankings")}
               className="p-2 rounded-xl hover:bg-white/15 cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
@@ -94,13 +97,13 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
 
         <div className="p-4 space-y-2 overflow-y-auto flex-1">
           {loading && (
-            <div className="text-center py-8 text-sm font-bold text-[#386641]/60">Fetching trainers... 🐾</div>
+            <div className="text-center py-8 text-sm font-bold text-[#386641]/60">{t("Fetching trainers... 🐾")}</div>
           )}
 
           {!loading && sorted.length === 0 && (
             <div className="text-center py-8 space-y-2">
-              <p className="text-sm font-bold text-[#386641]/70">No trainers on the board yet!</p>
-              <p className="text-xs text-[#386641]/60">Play with your pup and refresh — you'll be #1. 🏆</p>
+              <p className="text-sm font-bold text-[#386641]/70">{t("No trainers on the board yet!")}</p>
+              <p className="text-xs text-[#386641]/60">{t("Play with your pup and refresh — you'll be #1. 🏆")}</p>
             </div>
           )}
 
@@ -123,12 +126,14 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
                     <span className="text-xs font-black truncate flex items-center gap-1">
                       {e.trainerName}
                       {e.googleVerified && (
-                        <ShieldCheck className="w-3.5 h-3.5 text-sky-600 fill-sky-200" title="Google Verified" />
+                        <span title={t("Google Verified")}>
+                          <ShieldCheck className="w-3.5 h-3.5 text-sky-600 fill-sky-200" />
+                        </span>
                       )}
                     </span>
                   </div>
                   <div className="text-[10px] font-bold text-[#386641]/65">
-                    🐕 {e.pupName} • 🐾 Lv {e.level} • 📖 {e.breeds} breeds
+                    {t("🐕 {pup} • 🐾 Lv {level} • 📖 {breeds} breeds", { pup: e.pupName, level: e.level, breeds: e.breeds })}
                   </div>
                 </div>
                 <span className="text-[11px] font-black text-[#6A994E] tabular-nums">{e.xp} XP</span>
@@ -139,13 +144,13 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
           {!loading && !googleVerified && onLinkAccount && (
             <div className="mt-3 bg-sky-50 border border-sky-200 rounded-2xl p-3.5 text-center">
               <p className="text-[11px] font-bold text-sky-800 mb-2">
-                Link your Google account to claim your trainer name + verified shield! (+100 XP, +50 Coins)
+                {t("Link your Google account to claim your trainer name + verified shield! (+100 XP, +50 Coins)")}
               </p>
               <button
                 onClick={() => { sound.playButtonTap(); onLinkAccount(); }}
                 className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-[11px] shadow cursor-pointer active:scale-95 transition-transform"
               >
-                Link Google Account
+                {t("Link Google Account")}
               </button>
             </div>
           )}
