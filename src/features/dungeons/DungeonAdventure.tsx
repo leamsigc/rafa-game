@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  X, Swords, Joystick, ArrowUp, RotateCcw, Coins, Sparkles,
-  MessageCircle, Bone, Plane, Heart, Flag,
+  X, Swords, RotateCcw, Coins, Sparkles,
+  Bone, Heart, Flag,
 } from "lucide-react";
+import { TouchJoystick } from "../../components/TouchJoystick";
 import type { DogBreed } from "../../types/pet";
 import { sound } from "../../utils/audio";
 import { useT, type TranslateFn } from "../i18n/I18nContext";
@@ -95,44 +96,12 @@ const hintsFor = (world: DungeonWorldId): Record<string, { name: string; lines: 
   npc_farmer: world === "snow"
     ? { name: "Farmer Frost", lines: ["Brrr! The village fire's gone out.", "Light the magic fire by the farm fence to warm everyone up!"] }
     : { name: "Farmer Biscuit", lines: ["Mornin'! Bessie's been waitin' to be milked.", "Pop over to the fence and give her a try."] },
-  npc_town1: { name: "Park pup", lines: ["Three golden bones upgrade the plane!", "Each quest gives you one. Don't forget to pick them up."] },
+  npc_town1: { name: "Park pup", lines: ["Seven golden bones, chained together, open the Sky Kennel!", "Each quest gives you one. Don't forget to pick them up."] },
   npc_town2: world === "snow"
     ? { name: "Curious pup", lines: ["The Snow Golem spins faster in his second phase.", "Mind the icy edges of the battlefield!"] }
     : { name: "Curious pup", lines: ["The Cave Golem gets faster in his second phase.", "Watch out — he'll spin and bounce off the cave walls!"] },
   npc_town3: { name: "Sleepy pup", lines: ["*yawn* Press A or Space to jump... *zzz*", "The farm is just past the trees, near the fence."] },
 });
-
-/** Mobile joystick — returns a normalised -1..1 vector. */
-const JoystickPad: React.FC<{ onChange: (x: number, y: number) => void }> = ({ onChange }) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const active = useRef(false);
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const update = (e: React.PointerEvent) => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-    let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
-    const len = Math.hypot(dx, dy);
-    if (len > 1) { dx /= len; dy /= len; }
-    setKnob({ x: dx, y: dy });
-    onChange(dx, dy);
-  };
-  return (
-    <div
-      ref={ref}
-      className="relative w-28 h-28 rounded-full bg-black/40 border-2 border-white/40 touch-none select-none"
-      onPointerDown={(e) => { active.current = true; e.currentTarget.setPointerCapture(e.pointerId); update(e); }}
-      onPointerMove={(e) => active.current && update(e)}
-      onPointerUp={() => { active.current = false; setKnob({ x: 0, y: 0 }); onChange(0, 0); }}
-      onPointerCancel={() => { active.current = false; setKnob({ x: 0, y: 0 }); onChange(0, 0); }}
-    >
-      <div
-        className="absolute left-1/2 top-1/2 w-12 h-12 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-300 border-2 border-white shadow-lg"
-        style={{ transform: `translate(calc(-50% + ${knob.x * 34}px), calc(-50% + ${knob.y * 34}px))` }}
-      />
-    </div>
-  );
-};
 
 /**
  * Happy & Dungeons — the full island adventure.
@@ -334,6 +303,15 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
           world.bossDefeated();
           setQuests((q) => ({ ...q, boss: "done" }));
           grantBone();
+          if (worldId === "snow") {
+            // The Snow Golem's crown drops one FREE golden bone on top of
+            // the quest reward — the seventh link of the chain.
+            const crown = bonesRef.current + 1;
+            bonesRef.current = crown;
+            setBones(crown);
+            sound.playRewardFanfare();
+            flash(t("👑 Free crown bone! {found} chained — the Sky Kennel awaits!", { found: crown }));
+          }
           window.setTimeout(() => {
             say("Your brother", [
               "You did it! The golem is gone!",
@@ -399,9 +377,11 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
     const next = bonesRef.current + 1;
     setBones(next);
     bonesRef.current = next;
-    worldRef.current?.showBones(next);
+    // The chain never resets between lands; each grant reveals the next
+    // bone mesh waiting on this island's ground.
+    worldRef.current?.showNextBone();
     sound.playRewardFanfare();
-    flash(t("🦴 Golden bone! {found}/3 collected — pick it up from the ground.", { found: next }));
+    flash(t("🦴 Golden bone! {found} chained — pick it up from the ground.", { found: next }));
     showGoldenBone(next);
   };
 
@@ -422,10 +402,26 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
         setPlaneInfo(t("✈️ Plane upgraded with {bones} golden bones! Taking off for the Snow Village...", { bones: loaded }));
         sound.playRewardFanfare();
         window.setTimeout(flyToSnow, 1100);
+      } else if (worldId === "snow" && allDone && loaded >= 3) {
+        // Seven chained bones — the plane is ready for the Sky Kennel.
+        setPlaneInfo(t("👑 Seven golden bones chained! The Sky Kennel awaits — adventure complete!"));
+        sound.playRewardFanfare();
+        window.setTimeout(finish, 2400);
+      } else if (allDone) {
+        // Quests finished, but some bones never made it into the bag —
+        // hand the loaded ones back so the next load can be complete.
+        collectedRef.current += loaded;
+        setCollected(collectedRef.current);
+        // The carry-gag hid a mesh for the flight; put the missing bones
+        // back on the ground so the island can never run dry.
+        w.restoreBoneMeshes(collectedRef.current);
+        setPlaneInfo(t("✈️ Quests all done! Some golden bones are still on the ground — pick them up and load the plane again."));
+        sound.playRewardFanfare();
       } else {
         setPlaneInfo(
-          t("✈️ Plane upgraded! {bones} installed. Needs 5 more to reach the Sky Kennel.", {
-            bones: t(loaded === 1 ? "1 golden bone" : "{n} golden bones", { n: loaded }),
+          t("✈️ Plane upgraded! {bones} chained. {n} more golden bones open the Sky Kennel.", {
+            bones: bonesRef.current,
+            n: Math.max(0, 7 - bonesRef.current),
           })
         );
         sound.playRewardFanfare();
@@ -522,12 +518,14 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
     }
 
     if (id.startsWith("bone_")) {
-      w.showBones(Math.max(0, bonesRef.current - collectedRef.current - 1));
+      // Bone spots are numbered per island (bone_1..bone_3); hide that mesh.
+      const meshIdx = Number(id.slice("bone_".length)) - 1;
+      w.hideBone(meshIdx);
       collectedRef.current += 1;
       setCollected(collectedRef.current);
       sound.playRewardFanfare();
-      flash(t("🦴 Golden bone added to your bag! ({found}/3)", { found: collectedRef.current }));
-      showGoldenBone(collectedRef.current);
+      flash(t("🦴 Golden bone added to your bag! ({found} chained)", { found: bonesRef.current }));
+      showGoldenBone(bonesRef.current);
       if (worldId === "green" && collectedRef.current >= 3) {
         flash(t("🦴 All three bones! Happy runs to the plane — next stop, the Snow Village!"));
         window.setTimeout(loadPlaneAndFly, 1500);
@@ -544,8 +542,10 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
   /* ---------------------------------------------------------- world travel */
   const resetForNextWorld = () => {
     setQuests({ boss: "available", sneaky: "available", cow: "available" });
-    setBones(0); setCollected(0); setHearts(3); setBossHp(3); setBossPhase(1);
-    bonesRef.current = 0; collectedRef.current = 0; bossIntroRef.current = false; loadingRef.current = false;
+    // The golden-bone chain carries on across islands: only the per-island
+    // bag, quests and dock jobs reset — the chained bone count does not.
+    setCollected(0); setHearts(3); setBossHp(3); setBossPhase(1);
+    collectedRef.current = 0; bossIntroRef.current = false; loadingRef.current = false;
     setBossIntro(false); setDialogue(null); setPlaneInfo(null); setNearby(null);
     sideDoneRef.current = [];
     setSideDone([]);
@@ -568,7 +568,7 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
       resetForNextWorld();
       setWorldId("snow");
       setPhase("world");
-      flash(t("❄️ Welcome to the Snow Village! New quests, new golem."));
+      flash(t("❄️ Welcome to the Snow Village! New quests, new golem — {n} more chained bones open the Sky Kennel.", { n: 7 - bonesRef.current }));
     }, 4100);
   };
 
@@ -596,6 +596,11 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
     setBones(0); setCollected(0); setHearts(3); setBossHp(3); setBossPhase(1);
     bonesRef.current = 0; collectedRef.current = 0; bossIntroRef.current = false; loadingRef.current = false;
     setBossIntro(false); setDialogue(null); setPlaneInfo(null);
+    // A fresh run starts with a clean job board too.
+    sideDoneRef.current = [];
+    setSideDone([]);
+    setSideCoins(0);
+    setShowJobs(false);
     paid.current = false;
   };
 
@@ -781,24 +786,55 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
 
         {/* ---- 4. THE WORLD ---- */}
         {phase === "world" && (
-          <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 sm:p-3">
-            <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-white/10 bg-black">
-              <div ref={mountRef} className="absolute inset-0" />
-              {/* Top-left status */}
-              <div className="absolute left-2 top-2 flex flex-col gap-1.5 pointer-events-none">
-                <div className="rounded-xl bg-black/55 px-3 py-1.5 text-xs font-black backdrop-blur-sm flex items-center gap-2">
-                  <span className="text-rose-400">{Array.from({ length: 3 }, (_, i) => <Heart key={i} className={`inline w-3.5 h-3.5 ${i < hearts ? "fill-rose-500 text-rose-500" : "text-white/30"}`} />)}</span>
+          <div className="absolute inset-0 overflow-hidden bg-black">
+            {/* The island fills the whole screen — every bit of HUD floats on top. */}
+            <div ref={mountRef} className="absolute inset-0" />
+            {/* Top-left status + missions stack */}
+            <div className="absolute left-2 top-2 flex w-44 flex-col items-stretch gap-1.5">
+              <div className="pointer-events-none rounded-xl bg-black/55 px-3 py-1.5 text-xs font-black backdrop-blur-sm flex items-center gap-2">
+                <span className="text-rose-400">{Array.from({ length: 3 }, (_, i) => <Heart key={i} className={`inline w-3.5 h-3.5 ${i < hearts ? "fill-rose-500 text-rose-500" : "text-white/30"}`} />)}</span>
+              </div>
+              <div className="pointer-events-none rounded-xl bg-black/55 px-3 py-1.5 text-xs font-black backdrop-blur-sm flex items-center gap-2 text-amber-300">
+                <Bone className="w-3.5 h-3.5" /> {t("{bones}/7 chained · {collected} in bag", { bones, collected })}
+              </div>
+              <button
+                onClick={() => { sound.playButtonTap(); setShowJobs(true); }}
+                className="rounded-xl bg-black/55 px-3 py-1.5 text-xs font-black backdrop-blur-sm flex items-center gap-2 text-emerald-300 hover:bg-black/75 active:scale-95 transition-all cursor-pointer"
+              >
+                📋 {t("Dock jobs {done}/{total}", { done: sideDone.length, total: SIDE_QUEST_TOTAL })}
+              </button>
+              <div className="pointer-events-none rounded-xl bg-black/55 p-2 backdrop-blur-sm">
+                <p className="mb-1 text-[9px] font-black uppercase tracking-widest text-amber-300">{t("Main missions")}</p>
+                <div className="flex flex-col gap-1">
+                  {(Object.keys(QUEST_INFO[worldId]) as QuestId[]).map((id) => (
+                    <div key={id} className={`truncate rounded-lg border px-2 py-1 text-[10px] font-bold ${
+                      quests[id] === "done" ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200" :
+                      quests[id] === "active" ? "border-amber-300/50 bg-amber-400/15 text-amber-200" :
+                      "border-white/10 bg-white/5 text-white/50"
+                    }`}>
+                      {quests[id] === "done" ? "✅" : quests[id] === "active" ? "🎯" : "📜"} {t(QUEST_INFO[worldId][id].title)}
+                    </div>
+                  ))}
                 </div>
-                <div className="rounded-xl bg-black/55 px-3 py-1.5 text-xs font-black backdrop-blur-sm flex items-center gap-2 text-amber-300">
-                  <Bone className="w-3.5 h-3.5" /> {t("{bones}/3 found · {collected}/3 in bag", { bones, collected })}
-                </div>
+                {planeInfo && <p className="mt-1 text-[10px] font-bold text-sky-300">{planeInfo}</p>}
+              </div>
+              <div className="flex items-center justify-between gap-1.5">
+                {worldId === "green" && Object.values(quests).every((q) => q === "done") && (
+                  <button
+                    onClick={flyToSnow}
+                    className="rounded-xl border-b-2 border-sky-800 bg-sky-500 px-2 py-1.5 text-[10px] font-black text-[#082f49] hover:brightness-110 active:scale-95 cursor-pointer"
+                  >
+                    ✈️ {t("Fly to Snow Island")}
+                  </button>
+                )}
                 <button
-                  onClick={() => { sound.playButtonTap(); setShowJobs(true); }}
-                  className="pointer-events-auto rounded-xl bg-black/55 px-3 py-1.5 text-xs font-black backdrop-blur-sm flex items-center gap-2 text-emerald-300 hover:bg-black/75 active:scale-95 transition-all cursor-pointer"
+                  onClick={() => { sound.playButtonTap(); finish(); }}
+                  className="ml-auto rounded-xl border border-white/20 bg-black/55 px-2.5 py-1.5 text-[10px] font-black text-white/90 backdrop-blur-sm hover:bg-black/75 active:scale-95 cursor-pointer"
                 >
-                  📋 {t("Dock jobs {done}/{total}", { done: sideDone.length, total: SIDE_QUEST_TOTAL })}
+                  <Flag className="mr-1 inline w-3 h-3" /> {t("Finish run")}
                 </button>
               </div>
+            </div>
               {/* Boss health */}
               {bossIntro && bossHp > 0 && (
                 <div className="absolute left-1/2 top-2 -translate-x-1/2 w-48 rounded-xl bg-black/60 px-3 py-1.5 backdrop-blur-sm">
@@ -814,7 +850,7 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
               {nearby && !dialogue && (
                 <button
                   onClick={interact}
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-2xl border-2 border-amber-300/60 bg-black/70 px-4 py-2 text-xs font-black backdrop-blur-sm active:scale-95 cursor-pointer hover:bg-black/90"
+                  className="absolute bottom-36 left-1/2 -translate-x-1/2 rounded-2xl border-2 border-amber-300/60 bg-black/70 px-4 py-2 text-xs font-black backdrop-blur-sm active:scale-95 cursor-pointer hover:bg-black/90"
                 >
                   <span className="mr-2 rounded bg-white/20 px-1.5 py-0.5">B</span> {t(nearby.label)}
                 </button>
@@ -827,7 +863,7 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
               )}
               {/* Dialogue */}
               {dialogue && (
-                <div className="absolute inset-x-3 bottom-3 rounded-2xl border-2 border-amber-300/50 bg-[#F2E8CF] p-3 text-[#386641] shadow-2xl">
+                <div className="absolute inset-x-3 bottom-36 rounded-2xl border-2 border-amber-300/50 bg-[#F2E8CF] p-3 text-[#386641] shadow-2xl">
                   <p className="text-xs font-black uppercase tracking-widest text-[#6A994E]">{t(dialogue.name)} 🐾</p>
                   <p className="mt-1 text-sm font-bold">{t(dialogue.lines[dialogue.index])}</p>
                   <button onClick={nextLine} className="mt-2 ml-auto block rounded-lg bg-[#A7C957] px-3 py-1 text-[11px] font-black text-[#386641] cursor-pointer">
@@ -835,72 +871,36 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
                   </button>
                 </div>
               )}
-            </div>
-
-            {/* Quest tracker + plane info */}
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5">
-                <p className="mb-1.5 text-[10px] font-black uppercase tracking-widest text-amber-300">{t("Main missions")}</p>
-                <div className="flex flex-wrap gap-2">
-                  {(Object.keys(QUEST_INFO[worldId]) as QuestId[]).map((id) => (
-                    <div key={id} className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${
-                      quests[id] === "done" ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200" :
-                      quests[id] === "active" ? "border-amber-300/50 bg-amber-400/15 text-amber-200" :
-                      "border-white/10 bg-white/5 text-white/50"
-                    }`}>
-                      {quests[id] === "done" ? "✅" : quests[id] === "active" ? "🎯" : "📜"} {t(QUEST_INFO[worldId][id].title)}
-                    </div>
-                  ))}
-                </div>
-                {planeInfo && <p className="mt-2 text-[11px] font-bold text-sky-300">{planeInfo}</p>}
+            {/* Floating controls: thumb-stick left, A / B right */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 p-3">
+              <TouchJoystick
+                className="pointer-events-auto"
+                onChange={(x, y) => { joystick.current = { x, y }; }}
+              />
+              <div className="pointer-events-none hidden md:flex items-center gap-2 rounded-full bg-black/40 px-3 py-1.5 text-[11px] font-bold text-white/70 backdrop-blur-sm">
+                <span className="rounded border border-white/25 px-1.5 py-0.5">W A S D</span> {t("move")}
+                <span className="rounded border border-white/25 px-1.5 py-0.5">Space</span> {t("jump")}
+                <span className="rounded border border-white/25 px-1.5 py-0.5">E</span> {t("interact")}
               </div>
-              <div className="flex items-center justify-center gap-2">
-                {worldId === "green" && Object.values(quests).every((q) => q === "done") && (
-                  <button
-                    onClick={flyToSnow}
-                    className="rounded-2xl border-b-4 border-sky-800 bg-sky-500 px-4 py-2 text-xs font-black text-[#082f49] hover:brightness-110 active:scale-95 cursor-pointer"
-                  >
-                    ✈️ {t("Fly to Snow Island")}
-                  </button>
-                )}
+              <div className="pointer-events-auto flex items-end gap-3">
                 <button
-                  onClick={() => { sound.playButtonTap(); finish(); }}
-                  className="rounded-2xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-black hover:bg-white/20 active:scale-95 cursor-pointer"
+                  onClick={interact}
+                  className="flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 border-rose-300/70 bg-rose-600/75 font-black text-white shadow-lg backdrop-blur-sm transition-transform active:scale-95 cursor-pointer"
+                  title={t("B — Interact")}
+                  aria-label={t("B — Interact")}
                 >
-                  <Flag className="mr-1 inline w-3.5 h-3.5" /> {t("Finish run")}
+                  <span className="text-xl leading-none">B</span>
+                  <span className="mt-0.5 text-[8px] font-black uppercase tracking-wider text-white/85">{t("interact")}</span>
                 </button>
-              </div>
-            </div>
-
-            {/* Controls: joystick + A/B on mobile, keyboard hints on desktop */}
-            <div className="mt-2 flex items-end justify-between gap-3">
-              <JoystickPad onChange={(x, y) => { joystick.current = { x, y }; }} />
-              <div className="flex flex-col items-center gap-2">
-                <div className="hidden sm:flex items-center gap-2 text-[11px] text-white/50">
-                  <span className="rounded border border-white/20 px-1.5 py-0.5">W A S D</span> {t("move")}
-                  <span className="rounded border border-white/20 px-1.5 py-0.5">Space</span> {t("jump")}
-                  <span className="rounded border border-white/20 px-1.5 py-0.5">E</span> {t("interact")}
-                </div>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => worldRef.current?.jump()}
-                    className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-sky-300/60 bg-sky-600/70 font-black active:scale-95 cursor-pointer"
-                    title={t("A — Jump")}
-                  >
-                    <ArrowUp className="w-6 h-6" /> <span className="absolute mt-8 text-[9px]">A</span>
-                  </button>
-                  <button
-                    onClick={interact}
-                    className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-rose-300/60 bg-rose-600/70 font-black active:scale-95 cursor-pointer"
-                    title={t("B — Interact")}
-                  >
-                    <MessageCircle className="w-6 h-6" /> <span className="absolute mt-8 text-[9px]">B</span>
-                  </button>
-                </div>
-              </div>
-              <div className="hidden w-28 flex-col items-center gap-1 text-[11px] text-white/50 sm:flex">
-                <span className="flex items-center gap-1"><Joystick className="w-3.5 h-3.5" /> {t("Move")}</span>
-                <span className="flex items-center gap-1"><Plane className="w-3.5 h-3.5" /> {t("Upgrade")}</span>
+                <button
+                  onClick={() => worldRef.current?.jump()}
+                  className="flex h-[4.5rem] w-[4.5rem] flex-col items-center justify-center rounded-full border-2 border-sky-300/70 bg-sky-600/75 font-black text-white shadow-lg backdrop-blur-sm transition-transform active:scale-95 cursor-pointer"
+                  title={t("A — Jump")}
+                  aria-label={t("A — Jump")}
+                >
+                  <span className="text-xl leading-none">A</span>
+                  <span className="mt-0.5 text-[8px] font-black uppercase tracking-wider text-white/85">{t("jump")}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -967,7 +967,11 @@ export const DungeonAdventure: React.FC<DungeonAdventureProps> = ({
               })}
             </p>
             <p className="mt-1 text-xs text-white/50">{t("{done}/{total} dock jobs done · {coins} bonus coins.", { done: sideDone.length, total: SIDE_QUEST_TOTAL, coins: sideCoins })}</p>
-            <p className="mt-1 text-xs text-white/50">{t("World 2: The Sky Kennel — needs 5 more golden bones.")}</p>
+            <p className="mt-1 text-xs text-white/50">
+              {bones >= 7
+                ? t("World 2: The Sky Kennel — the 7-bone chain is complete. It awaits!")
+                : t("World 2: The Sky Kennel — {n} more chained golden bones to go.", { n: 7 - bones })}
+            </p>
             <div className="mt-5 flex gap-3">
               <button onClick={retry} className="flex items-center gap-2 rounded-2xl bg-amber-400 px-6 py-3 font-black text-[#3b2405] hover:brightness-110 active:scale-95 cursor-pointer">
                 <RotateCcw className="w-4 h-4" /> {t("Play again")}

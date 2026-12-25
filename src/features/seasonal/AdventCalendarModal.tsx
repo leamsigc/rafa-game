@@ -12,7 +12,7 @@ interface AdventCalendarModalProps {
   onClose: () => void;
 }
 
-/** Twenty-four little doors. One surprise per day, all the way to Christmas Eve. */
+/** Twenty-five little doors. One surprise per day, all the way to Christmas Day. */
 export const AdventCalendarModal: React.FC<AdventCalendarModalProps> = ({
   dogName, onReward, onClose,
 }) => {
@@ -42,7 +42,7 @@ export const AdventCalendarModal: React.FC<AdventCalendarModalProps> = ({
             <div>
               <h2 className="text-xl sm:text-2xl font-black text-emerald-300">{t("Happy's Advent Calendar")}</h2>
               <p className="text-xs text-white/60">
-                {t("{count} of 24 surprises opened · {name} is counting down to Christmas!", { count, name: dogName })}
+                {t("{count} of 25 surprises opened · {name} is counting down to Christmas!", { count, name: dogName })}
               </p>
             </div>
           </div>
@@ -57,12 +57,12 @@ export const AdventCalendarModal: React.FC<AdventCalendarModalProps> = ({
 
         {!festive && (
           <div className="mt-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
-            {t("The Advent calendar begins on December 1st. Come back then to open your first door! 🎄")}
+            {t("The Advent calendar runs from December 1st to December 25th. Come back then to open a door! 🎄")}
           </div>
         )}
 
         <div className="mt-3 grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-3">
-          {Array.from({ length: 24 }, (_, i) => i + 1).map((day) => {
+          {Array.from({ length: 25 }, (_, i) => i + 1).map((day) => {
             const isOpen = opened.includes(day);
             const canOpen = day <= available;
             return (
@@ -95,6 +95,7 @@ export const AdventCalendarModal: React.FC<AdventCalendarModalProps> = ({
                   </>
                 )}
                 {day === 24 && <span className="absolute -top-1 -right-1 text-sm">⭐</span>}
+                {day === 25 && <span className="absolute -top-1 -right-1 text-sm">🌟</span>}
               </button>
             );
           })}
@@ -110,11 +111,18 @@ export const AdventCalendarModal: React.FC<AdventCalendarModalProps> = ({
               <p className="text-[11px] font-bold text-white/60">
                 {revealed.day === 24
                   ? t("Christmas Eve! A complete Santa outfit is yours! 🎅")
-                  : t("A special gift: {gift}!", { gift: revealed.reward.itemName ? t(revealed.reward.itemName) : t("a festive surprise") })}
+                  : revealed.day === 25
+                    ? t("Merry Christmas Day! A gift box of 500 coins is yours! 🎁")
+                    : t("A special gift: {gift}!", { gift: revealed.reward.itemName ? t(revealed.reward.itemName) : t("a festive surprise") })}
               </p>
               <div className="mt-1 flex flex-wrap gap-3 text-xs font-bold">
                 <span className="flex items-center gap-1 text-emerald-300"><Sparkles className="w-3 h-3" /> +{revealed.reward.xp} XP</span>
-                <span className="text-amber-200">{t("Already in the wardrobe — wear it in the park!")}</span>
+                {revealed.reward.coins > 0 && (
+                  <span className="text-amber-200">{t("+{coins} coins earned", { coins: revealed.reward.coins })}</span>
+                )}
+                {(revealed.reward.outfitId || revealed.reward.accessoryId) && (
+                  <span className="text-amber-200">{t("Already in the wardrobe — wear it in the park!")}</span>
+                )}
               </div>
             </div>
             <button
@@ -128,7 +136,7 @@ export const AdventCalendarModal: React.FC<AdventCalendarModalProps> = ({
 
         <div className="mt-4 flex items-center justify-end gap-3">
           <div className="h-2 w-32 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full bg-emerald-400 transition-all" style={{ width: `${(count / 24) * 100}%` }} />
+            <div className="h-full bg-emerald-400 transition-all" style={{ width: `${(count / 25) * 100}%` }} />
           </div>
         </div>
       </div>

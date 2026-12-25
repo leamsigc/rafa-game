@@ -410,7 +410,7 @@ export class Dog3D {
 
     // 2. Top Hat (on top of headMesh)
     const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 0.48, 0.05);
+    hatGroup.position.set(0, 0.41, 0.05);
     const hatMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
     const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.3 });
     const brimGeom = new THREE.CylinderGeometry(0.42, 0.42, 0.03, 16);
@@ -1022,6 +1022,9 @@ export class Dog3D {
       case "yawn":
         this.animateYawn(elapsed);
         break;
+      case "talk":
+        this.animateTalk(elapsed);
+        break;
       default:
         this.animateIdle(elapsed);
     }
@@ -1498,5 +1501,37 @@ export class Dog3D {
     this.tailBase.rotation.set(0.15, Math.sin(time * 1.6) * 0.18, 0);
     this.jawMesh.position.y = -0.2 - stretch * 0.18;
     this.tongueMesh.visible = stretch > 0.35;
+  }
+
+  /**
+   * The TV-anchor pose: sitting tall at the desk, mouth working as he
+   * "speaks" to camera, head nodding between sentences, ears perked and
+   * tail wagging with broadcaster energy. Used by the Happy TV studio.
+   */
+  private animateTalk(time: number) {
+    // Seated broadcast posture, a touch more upright than a park "sit".
+    this.bodyMesh.position.y = 0.74 + Math.sin(time * 3.4) * 0.012;
+    this.bodyMesh.rotation.set(-0.38, 0, 0);
+
+    // Head addresses the camera with a speaking bob and friendly side-glances.
+    this.neckMesh.rotation.set(0.18 + Math.sin(time * 2.6) * 0.03, Math.sin(time * 1.1) * 0.1, 0);
+    this.headMesh.rotation.set(0.12 + Math.sin(time * 5.2) * 0.045, Math.sin(time * 1.4) * 0.06, 0);
+
+    // The jaw does the talking — a rapid, lively flap.
+    const flap = Math.abs(Math.sin(time * 8.5)) * 0.1 + Math.abs(Math.sin(time * 13.7)) * 0.03;
+    this.jawMesh.position.y = -0.24 - flap;
+    this.tongueMesh.visible = flap > 0.04;
+    this.tongueMesh.position.z = 0.47 + flap * 0.4;
+
+    // Front paws planted on the desk edge.
+    this.frontLeftLeg.rotation.set(0.5, 0, 0.08);
+    this.frontRightLeg.rotation.set(0.5, 0, -0.08);
+    this.backLeftLeg.rotation.set(1.4, 0.2, 0);
+    this.backRightLeg.rotation.set(1.4, -0.2, 0);
+
+    // Broadcaster tail energy.
+    const wag = Math.sin(time * 6.5) * 0.5;
+    this.tailBase.rotation.set(0.3, wag, 0);
+    this.tailMid.rotation.y = wag * 0.65;
   }
 }

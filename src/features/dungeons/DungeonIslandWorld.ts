@@ -16,6 +16,17 @@ const ARENA_Z = -66;
 const ARENA_R = 24;
 const ARENA_WALK_R = 23;
 
+// Snow Kingdom start area: a parallelogram plateau (skewed to the north),
+// which flows into a causeway gate plaza and then the circular boss arena
+// across the ice bridge. West/east edges are given at the south rim and
+// drift by SNOW_SHEAR towards the north rim.
+const SNOW_SOUTH = 30;
+const SNOW_NORTH = -22;
+const SNOW_WEST_S = -35;
+const SNOW_EAST_S = 29;
+const SNOW_SHEAR = 6;
+const SNOW_ROAD_HALF = 7;
+
 /** An interactable spot in the dungeon world. */
 export interface WorldSpot {
   id: string;
@@ -146,7 +157,7 @@ export class DungeonIslandWorld {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     mount.appendChild(this.renderer.domElement);
-    Object.assign(this.renderer.domElement.style, { width: "100%", height: "100%", display: "block", borderRadius: "18px" });
+    Object.assign(this.renderer.domElement.style, { width: "100%", height: "100%", display: "block", borderRadius: "0px" });
 
     this.camera = new THREE.PerspectiveCamera(52, 1, 0.1, 520);
     const sky = this.world === "snow" ? 0xc4dcea : 0x8ec9e8;
@@ -170,8 +181,8 @@ export class DungeonIslandWorld {
     this.player = this.dog.group;
 
     if (this.world === "snow") {
-      // Snow Village is a completely different map: a rectangular village
-      // square ringed by snowy cottages and pines, not the round Green Island.
+      // Snow Kingdom is a completely different map: a parallelogram start
+      // plateau flowing into a circular boss arena, not the round Green Island.
       this.buildSnowVillage();
       this.buildBridgeAndArena();
       this.buildFarm();
@@ -196,6 +207,11 @@ export class DungeonIslandWorld {
     this.resizeObs.observe(mount);
     this.resize();
     this.animate();
+
+    // Dev-only handle for headless verification scripts.
+    if (import.meta.env.DEV && typeof window !== "undefined") {
+      (window as unknown as Record<string, unknown>).__dw = this;
+    }
   }
 
   private resize() {
@@ -291,6 +307,17 @@ export class DungeonIslandWorld {
         ARENA_Z + Math.sin(a) * (ARENA_R - 0.5)
       );
       this.scene.add(pillar);
+    }
+
+    if (snow) {
+      // A glowing ice ring marks the circular boss arena of the Snow Kingdom.
+      const iceRing = new THREE.Mesh(
+        new THREE.RingGeometry(ARENA_WALK_R - 3.4, ARENA_WALK_R - 2.4, 64),
+        new THREE.MeshBasicMaterial({ color: 0x9fdcf0, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
+      );
+      iceRing.rotation.x = -Math.PI / 2;
+      iceRing.position.set(0, 0.06, ARENA_Z);
+      this.scene.add(iceRing);
     }
   }
 
@@ -508,28 +535,48 @@ export class DungeonIslandWorld {
   }
 
   /**
-   * Snow Village: a rectangular, lamp-lit village square with cottages,
-   * a frozen pond, a snowman and dense pines — deliberately nothing like
-   * the round, tree-ringed Green Island.
+   * Snow Kingdom start area: a big parallelogram plateau — a sheared slab
+   * of packed snow leaning north toward the ice-bridge gate — with a
+   * lamp-lit village, frozen pond and pine-lined skewed edges. Deliberately
+   * nothing like the round Green Island; the boss fight beyond the bridge
+   * happens in a circle.
    */
   private buildSnowVillage() {
-    // Thick frozen ground slab with a bright snow layer on top.
-    const base = new THREE.Mesh(new THREE.BoxGeometry(70, 0.7, 80), mat(0x8aa3b4, { roughness: 1 }));
-    base.position.set(0, -0.35, -4);
-    base.receiveShadow = true;
-    this.scene.add(base);
-
-    const snowLayer = new THREE.Mesh(new THREE.BoxGeometry(69.4, 0.1, 79.4), mat(0xf4fbff, { roughness: 1 }));
-    snowLayer.position.set(0, 0.01, -4);
-    snowLayer.receiveShadow = true;
-    this.scene.add(snowLayer);
+    // The parallelogram plateau: an extruded shape so all four edges are
+    // visibly skewed — snow on top, icy rock on the sides.
+    const para = new THREE.Shape();
+    para.moveTo(SNOW_WEST_S, -SNOW_SOUTH);
+    para.lineTo(SNOW_EAST_S, -SNOW_SOUTH);
+    para.lineTo(SNOW_EAST_S + SNOW_SHEAR, -SNOW_NORTH);
+    para.lineTo(SNOW_WEST_S + SNOW_SHEAR, -SNOW_NORTH);
+    para.closePath();
+    const groundGeo = new THREE.ExtrudeGeometry(para, { depth: 0.7, bevelEnabled: false });
+    groundGeo.rotateX(-Math.PI / 2); // shape (x, -z) → world x/z; extrusion → +y
+    const ground = new THREE.Mesh(groundGeo, [
+      mat(0xf4fbff, { roughness: 1 }),
+      mat(0x8aa3b4, { roughness: 1 }),
+    ]);
+    ground.position.y = -0.7;
+    ground.receiveShadow = true;
+    this.scene.add(ground);
 
     // Village streets: one long avenue toward the ice bridge, one cross street.
     const pathMat = mat(0xd6e7f2, { roughness: 0.85 });
-    const avenue = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.05, 70), pathMat);
-    avenue.position.set(0, 0.055, -4);
+    const avenue = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.05, 52), pathMat);
+    avenue.position.set(0, 0.055, 4);
     avenue.receiveShadow = true;
     this.scene.add(avenue);
+
+    // Causeway gate plaza: a wide ice road running north off the
+    // parallelogram rim, narrowing down to the ice bridge.
+    const causeway = new THREE.Mesh(new THREE.BoxGeometry(SNOW_ROAD_HALF * 2, 0.06, 9), mat(0xcfe6f4, { roughness: 0.55 }));
+    causeway.position.set(0, 0.04, -25.5);
+    causeway.receiveShadow = true;
+    this.scene.add(causeway);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.06, 3.4), mat(0xcfe6f4, { roughness: 0.55 }));
+    neck.position.set(0, 0.04, -31.7);
+    neck.receiveShadow = true;
+    this.scene.add(neck);
     const cross = new THREE.Mesh(new THREE.BoxGeometry(60, 0.05, 3.6), pathMat);
     cross.position.set(0, 0.055, 6);
     cross.receiveShadow = true;
@@ -626,54 +673,80 @@ export class DungeonIslandWorld {
     this.buildSnowLamp(-2.9, -10.5, false);
     this.buildSnowLamp(2.9, -10.5, false);
 
-    // Dense pine forest around the village rim (leaving the avenue open).
-    const ring: [number, number, number][] = [];
-    for (let i = 0; i < 46; i += 1) {
-      const a = (i / 46) * Math.PI * 2;
-      const r = 29 + (i % 4) * 1.2;
-      const x = Math.cos(a) * r;
-      const z = -4 + Math.sin(a) * (r + 2);
-      if (Math.abs(x) < 3.4 && z < 0) continue; // keep the bridge road clear
-      ring.push([x, z, 1 + (i % 3) * 0.16]);
+    // The parallelogram reads at a glance: pines and icy boulders line the
+    // four skewed edges. The north edge stays open where the causeway runs
+    // out to the ice bridge; the south edge stays open for the dock.
+    const iceRock = mat(0xa9c3d3, { roughness: 0.95 });
+    const paraCorners: [number, number][] = [
+      [SNOW_WEST_S, SNOW_SOUTH],
+      [SNOW_EAST_S, SNOW_SOUTH],
+      [SNOW_EAST_S + SNOW_SHEAR, SNOW_NORTH],
+      [SNOW_WEST_S + SNOW_SHEAR, SNOW_NORTH],
+    ];
+    const keepOut: [number, number, number][] = [
+      [-27, 10, 6],    // waterfall
+      [-26, 18, 4],    // fishing dock
+      [-29, 2, 4],     // sunrise dock
+      [-18, -18, 5],   // the Old Oak
+      [-14, 24, 4.5],  // mushroom grove
+      [13, 24, 4],     // harbour bell
+      [28, -10, 5.5],  // stone circle
+      [27, 9, 5],      // rocky ridge
+      [28, 15, 4.5],   // lighthouse
+    ];
+    for (let e = 0; e < 4; e += 1) {
+      const [ax, az] = paraCorners[e];
+      const [bx, bz] = paraCorners[(e + 1) % 4];
+      const len = Math.hypot(bx - ax, bz - az) || 1;
+      // Inward normal of the rim (corners run counter-clockwise).
+      const ix = (bz - az) / len;
+      const iz = -(bx - ax) / len;
+      const steps = Math.max(2, Math.round(len / 4.6));
+      for (let i = 0; i <= steps; i += 1) {
+        const t = i / steps;
+        const ex = ax + (bx - ax) * t;
+        const ez = az + (bz - az) * t;
+        if (ez < SNOW_NORTH + 2 && Math.abs(ex) < SNOW_ROAD_HALF + 2.5) continue; // causeway gap
+        if (ez > SNOW_SOUTH - 2 && Math.abs(ex) < 9) continue; // dock, board & chests
+        const px = ex + ix * 2.1;
+        const pz = ez + iz * 2.1;
+        if (keepOut.some(([kx, kz, kr]) => Math.hypot(px - kx, pz - kz) < kr)) continue;
+        if (i % 2 === 0) {
+          this.scene.add(this.makeDungeonTree(px, pz, true, 1.05 + (i % 3) * 0.18));
+        } else {
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 + (i % 4) * 0.35, 0), iceRock);
+          rock.position.set(px, 0.9 + (i % 3) * 0.5, pz);
+          rock.rotation.set(i * 0.7, i * 1.3, i * 0.4);
+          rock.castShadow = true;
+          this.scene.add(rock);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.5, 6), mat(0xffffff));
+          cap.position.set(px, 2.2 + (i % 3) * 0.5, pz);
+          this.scene.add(cap);
+        }
+      }
     }
+
     // Pines clustered between the cottages.
     [
       [-16, 15, 1.2], [16, 4, 1.1], [-16.5, -6, 1.3], [16.5, -7, 1.15],
       [-6, 16.5, 1.0], [6, 16.5, 1.05], [-14, -15, 1.25], [14, -15, 1.2],
-      [-26, 28, 1.35], [26, 28, 1.2], [-28, -28, 1.3], [28, -28, 1.25],
-    ].forEach(([x, z, s]) => ring.push([x, z, s]));
-    ring.forEach(([x, z, s]) => this.scene.add(this.makeDungeonTree(x, z, true, s)));
+      [-26, 28, 1.35], [26, 28, 1.2], [-20, -17, 1.3], [20, -17, 1.25],
+    ].forEach(([x, z, s]) => this.scene.add(this.makeDungeonTree(x, z, true, s)));
 
-    // Drifted snowbanks along the rim.
-    for (let i = 0; i < 22; i += 1) {
-      const a = (i / 22) * Math.PI * 2;
-      const bank = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), mat(0xf4fbff, { roughness: 1 }));
-      bank.scale.set(1.8, 0.45, 1.2);
-      bank.position.set(Math.cos(a) * 31.5, 0.15, -4 + Math.sin(a) * 34.5);
+    // Drifted snowbanks hugging the skewed rim.
+    for (let i = 0; i < 26; i += 1) {
+      const e = Math.min(3, Math.floor((i / 26) * 4));
+      const [ax, az] = paraCorners[e];
+      const [bx, bz] = paraCorners[(e + 1) % 4];
+      const t = ((i / 26) * 4) % 1;
+      const bankX = ax + (bx - ax) * t;
+      const bankZ = az + (bz - az) * t;
+      if (bankZ < SNOW_NORTH + 1 && Math.abs(bankX) < 8) continue; // keep the causeway mouth clear
+      const bank = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), mat(0xf4fbff, { roughness: 1 }));
+      bank.scale.set(1.8, 0.4, 1.1);
+      bank.position.set(bankX, 0.12, bankZ);
       bank.receiveShadow = true;
       this.scene.add(bank);
-    }
-
-    // Icy rock walls wrap the valley, so the Snow Village reads as a cave
-    // settlement carved into the mountain rather than another round island.
-    const iceRock = mat(0xa9c3d3, { roughness: 0.95 });
-    for (let i = 0; i < 40; i += 1) {
-      const a = (i / 40) * Math.PI * 2;
-      const r = 34 + (i % 3) * 1.1;
-      const x = Math.cos(a) * r;
-      const z = -4 + Math.sin(a) * 38;
-      if (z < -10 && Math.abs(x) < 7) continue; // open toward the ice bridge
-      const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(2.6 + (i % 4) * 0.5, 0),
-        iceRock
-      );
-      rock.position.set(x, 1.6 + (i % 3) * 0.8, z);
-      rock.rotation.set(i * 0.7, i * 1.3, i * 0.4);
-      rock.castShadow = true;
-      this.scene.add(rock);
-      const snowCap = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.8, 6), mat(0xffffff));
-      snowCap.position.set(x, 4.4 + (i % 3) * 0.8, z);
-      this.scene.add(snowCap);
     }
 
     // Ice-cave gate over the north road to the boss arena.
@@ -712,13 +785,13 @@ export class DungeonIslandWorld {
 
   /** Gentle drifting snowfall over the Snow Village. */
   private buildSnowfall() {
-    const count = 700;
+    const count = 850;
     const positions = new Float32Array(count * 3);
     const speeds = new Float32Array(count);
     for (let i = 0; i < count; i += 1) {
-      positions[i * 3] = -33 + Math.random() * 66;
+      positions[i * 3] = -40 + Math.random() * 80;
       positions[i * 3 + 1] = Math.random() * 16;
-      positions[i * 3 + 2] = -42 + Math.random() * 76;
+      positions[i * 3 + 2] = -70 + Math.random() * 104;
       speeds[i] = 0.7 + Math.random() * 1.7;
     }
     const geom = new THREE.BufferGeometry();
@@ -768,6 +841,8 @@ export class DungeonIslandWorld {
       const r = 51 + ((i * 37) % 14);
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
+      // The cave arena stays clear — it's a cave, not a wilderness.
+      if (Math.hypot(x, z - ARENA_Z) < ARENA_R + 4) continue;
       const tree = this.makeDungeonTree(x, z, snow, 1.7 + ((i * 29) % 14) / 10);
       tree.position.y = -0.92;
       this.scene.add(tree);
@@ -1311,8 +1386,30 @@ export class DungeonIslandWorld {
   showSneaky(visible: boolean) {
     this.sneaky.visible = visible;
   }
-  showBones(count: number) {
-    this.bones.forEach((b, i) => (b.visible = i < count));
+  /** Reveal the next unrevealed bone mesh on this island (chain grants). */
+  showNextBone() {
+    const b = this.bones.find((x) => !x.visible);
+    if (b) b.visible = true;
+  }
+  /** Hide the bone mesh for spot "bone_<index+1>" (per-island numbering). */
+  hideBone(index: number) {
+    const b = this.bones[index];
+    if (b) b.visible = false;
+  }
+  /**
+   * After a refunded plane load, make sure the not-yet-collected bones are
+   * pickable again — the loading carry-gag hides one mesh for its flight,
+   * and a refund must not leave the island missing bones.
+   */
+  restoreBoneMeshes(collectedCount: number) {
+    let need = Math.max(0, this.bones.length - collectedCount);
+    for (const b of this.bones) {
+      if (need <= 0) break;
+      if (!b.visible) {
+        b.visible = true;
+        need -= 1;
+      }
+    }
   }
   setPlaneBones(count: number) {
     this.planeBones = count;
@@ -1515,21 +1612,37 @@ export class DungeonIslandWorld {
     const speed = 5.2;
     let nx = this.player.position.x + this.input.x * speed * dt;
     let nz = this.player.position.z - this.input.y * speed * dt; // forward = -Z
-    if (nz < BRIDGE_START) {
+    if (nz < BRIDGE_END) {
+      // Cave arena: the whole disk is walkable — roam all the way around
+      // the golem, not just a corridor through the middle.
+      const r = Math.hypot(nx, nz - ARENA_Z);
+      if (r > ARENA_WALK_R) {
+        const k = ARENA_WALK_R / r;
+        nx *= k;
+        nz = ARENA_Z + (nz - ARENA_Z) * k;
+      }
+    } else if (nz < BRIDGE_START) {
       // On the bridge: stay between the rails.
       nx = THREE.MathUtils.clamp(nx, -1.4, 1.4);
-      if (nz < BRIDGE_END) {
-        const r = Math.hypot(nx, nz - ARENA_Z);
-        if (r > ARENA_WALK_R) {
-          const k = ARENA_WALK_R / r;
-          nx *= k;
-          nz = ARENA_Z + (nz - ARENA_Z) * k;
+    } else if (this.world === "snow") {
+      // Snow Kingdom start area: the parallelogram plateau, plus the
+      // causeway that runs north from it to the ice bridge.
+      const tRaw = (SNOW_SOUTH - nz) / (SNOW_SOUTH - SNOW_NORTH);
+      const inPara =
+        tRaw >= 0 && tRaw <= 1 &&
+        nx >= SNOW_WEST_S + SNOW_SHEAR * tRaw && nx <= SNOW_EAST_S + SNOW_SHEAR * tRaw;
+      const roadHalf = nz < -30 ? 1.7 : SNOW_ROAD_HALF;
+      const inRoad = nz >= BRIDGE_START && nz <= SNOW_NORTH + 2 && Math.abs(nx) <= roadHalf;
+      if (!inPara && !inRoad) {
+        if (Math.abs(nx) <= SNOW_ROAD_HALF + 2.5 && nz > BRIDGE_START + 1.5) {
+          // Sliding along the causeway: keep z, hug the road edge.
+          nx = THREE.MathUtils.clamp(nx, -roadHalf, roadHalf);
+        } else {
+          const t = THREE.MathUtils.clamp(tRaw, 0, 1);
+          nz = SNOW_SOUTH - (SNOW_SOUTH - SNOW_NORTH) * t;
+          nx = THREE.MathUtils.clamp(nx, SNOW_WEST_S + SNOW_SHEAR * t, SNOW_EAST_S + SNOW_SHEAR * t);
         }
       }
-    } else if (this.world === "snow") {
-      // Snow Village is rectangular: walk the whole village square.
-      nx = THREE.MathUtils.clamp(nx, -30, 30);
-      nz = THREE.MathUtils.clamp(nz, -34, 30);
     } else {
       const r = Math.hypot(nx, nz);
       if (r > ISLAND_WALK_R) {
@@ -1590,8 +1703,8 @@ export class DungeonIslandWorld {
         let x = pos.getX(i) + Math.sin(t * 0.7 + i) * dt * 0.22;
         if (y < 0.05) {
           y = 15 + Math.random() * 3;
-          x = -33 + Math.random() * 66;
-          pos.setZ(i, -42 + Math.random() * 76);
+          x = -40 + Math.random() * 80;
+          pos.setZ(i, -70 + Math.random() * 104);
         }
         pos.setX(i, x);
         pos.setY(i, y);

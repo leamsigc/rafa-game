@@ -30,7 +30,7 @@ export function readAdvent(): AdventSave {
     const year = new Date().getFullYear();
     return {
       year: parsed.year === year ? year : year,
-      opened: Array.isArray(parsed.opened) ? parsed.opened.filter((d) => d >= 1 && d <= 24) : [],
+      opened: Array.isArray(parsed.opened) ? parsed.opened.filter((d) => d >= 1 && d <= 25) : [],
     };
   } catch {
     return { year: new Date().getFullYear(), opened: [] };
@@ -41,19 +41,19 @@ function writeAdvent(save: AdventSave) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
 }
 
-/** The Advent calendar begins on December 1st — no doors before then. */
+/** The Advent calendar runs December 1st – December 25th — no doors outside that window. */
 export function availableAdventDay(date: Date = new Date()): number {
   const m = date.getMonth();
   const d = date.getDate();
-  if (m !== 11) return 0;
-  return Math.min(24, d);
+  if (m !== 11 || d > 25) return 0;
+  return Math.min(25, d);
 }
 
 export function isFestivePeriod(date: Date = new Date()): boolean {
   return availableAdventDay(date) > 0;
 }
 
-/** One special wearable behind each door — the 24th is the full Santa suit. */
+/** One special wearable behind each door — the 24th is the full Santa suit, the 25th a Christmas Day coin box. */
 const ADVENT_GIFTS: Record<number, { outfitId?: string; accessoryId?: string; name: string; icon: string }> = {
   1: { accessoryId: "bell", name: "Golden Jingle Bell", icon: "🔔" },
   2: { accessoryId: "bowtie", name: "Crimson Bowtie", icon: "🎀" },
@@ -79,19 +79,22 @@ const ADVENT_GIFTS: Record<number, { outfitId?: string; accessoryId?: string; na
   22: { accessoryId: "scarf", name: "Cozy Winter Scarf", icon: "🧣" },
   23: { outfitId: "superhero", name: "Superhero Cape", icon: "🦸" },
   24: { outfitId: "santasuit", name: "Complete Santa Outfit", icon: "🎅" },
+  25: { name: "Christmas Day Gift Box", icon: "🎁" },
 };
 
 /** Exactly one reward per door, calculated from the day number. */
 export function rewardForDay(day: number): AdventReward {
   const gift = ADVENT_GIFTS[day];
   return {
-    coins: 0,
+    coins: day === 25 ? 500 : 0,
     xp: 5 + day,
     treatId: null,
     treatCount: 0,
     surprise: day === 24
       ? "Christmas Eve! A complete Santa outfit is yours! 🎅"
-      : `A special gift: ${gift?.name ?? "a festive surprise"}!`,
+      : day === 25
+        ? "Merry Christmas Day! A gift box of 500 coins is yours! 🎁"
+        : `A special gift: ${gift?.name ?? "a festive surprise"}!`,
     outfitId: gift?.outfitId,
     accessoryId: gift?.accessoryId,
     itemName: gift?.name,
@@ -104,7 +107,7 @@ export function rewardForDay(day: number): AdventReward {
  * `preview` allows trying the calendar outside the season (still one-time).
  */
 export function openAdventDoor(day: number, preview = false): AdventReward | null {
-  if (!Number.isInteger(day) || day < 1 || day > 24) return null;
+  if (!Number.isInteger(day) || day < 1 || day > 25) return null;
   const save = readAdvent();
   if (save.opened.includes(day)) return null;
   if (!preview && day > availableAdventDay()) return null;

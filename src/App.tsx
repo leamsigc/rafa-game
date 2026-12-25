@@ -103,9 +103,11 @@ import { getBoneBalance } from "./features/bonerush/boneRushData";
 import { MainMenu } from "./features/menu/MainMenu";
 import { DungeonAdventure } from "./features/dungeons/DungeonAdventure";
 import { AdventCalendarModal } from "./features/seasonal/AdventCalendarModal";
+import { SiteIntro } from "./features/intro/SiteIntro";
 import { readAdvent, type AdventReward } from "./features/seasonal/adventData";
 import { FlagQuestionModal } from "./features/city/FlagQuestionModal";
 import { HappyNewsModal } from "./features/news/HappyNewsModal";
+import { HappyTVShow } from "./features/tvstudio/HappyTVShow";
 import { CampfireStatusModal } from "./features/campfire/CampfireStatusModal";
 import { LanguagePicker } from "./features/i18n/LanguagePicker";
 import { loadLanguage, saveLanguage, translate, type LanguageId } from "./features/i18n/i18n";
@@ -411,6 +413,9 @@ export default function App() {
   // for now — no lobby server is required to browse it.
   const [showMultiplayerMenu, setShowMultiplayerMenu] = useState<boolean>(false);
   const [mpMenuError, setMpMenuError] = useState<string | null>(null);
+  // Astro Rocket statue prompt: "Astro Rocket — do you want to play?" opens
+  // rocket-game.giessen.dev behind a cartoon iris.
+  const [showAstroRocketPrompt, setShowAstroRocketPrompt] = useState<boolean>(false);
   // Live multiplayer group (the little path machine used to be design-only).
   const mpClientRef = useRef<MultiplayerClient | null>(null);
   const [mpStage, setMpStage] = useState<MpStage>("menu");
@@ -484,6 +489,8 @@ export default function App() {
 
   // Title screen: the menu shows until Start is pressed.
   const [started, setStarted] = useState<boolean>(false);
+  // Site intro: the flying-star video + present beat plays before everything else.
+  const [introDone, setIntroDone] = useState<boolean>(false);
   const [showLanguagePicker, setShowLanguagePicker] = useState<boolean>(false);
   const [language, setLanguage] = useState<LanguageId>(() => loadLanguage());
 
@@ -500,6 +507,7 @@ export default function App() {
   const [showDungeons, setShowDungeons] = useState<boolean>(false);
   const [showAdvent, setShowAdvent] = useState<boolean>(false);
   const [showNews, setShowNews] = useState<boolean>(false);
+  const [showTVStudio, setShowTVStudio] = useState<boolean>(false);
   const [showFlagQuestion, setShowFlagQuestion] = useState<boolean>(false);
   const [showCampfireStatus, setShowCampfireStatus] = useState<boolean>(false);
 
@@ -1033,6 +1041,35 @@ export default function App() {
     }, 750);
   };
 
+  /**
+   * Astro Rocket prompt → launch: the cartoon iris closes over the app while
+   * rocket-game.giessen.dev opens in a new tab, then the iris reopens. The
+   * tab is grabbed synchronously on the click gesture so popup blockers
+   * don't eat the delayed navigation.
+   */
+  const handleAstroRocketPlay = () => {
+    sound.playButtonTap();
+    setShowAstroRocketPrompt(false);
+    let win: Window | null = null;
+    try {
+      win = window.open("about:blank", "_blank");
+    } catch {
+      win = null;
+    }
+    sound.playWhistle();
+    playIrisTransition(
+      () => {
+        const url = "https://rocket-game.giessen.dev";
+        if (win && !win.closed) {
+          win.location.href = url;
+        } else {
+          window.open(url, "_blank", "noopener");
+        }
+      },
+      t("Launching Astro Rocket... 🚀")
+    );
+  };
+
   // Initialize Three.js Park Scene
   useEffect(() => {
     if (!mountRef.current) return;
@@ -1244,6 +1281,12 @@ export default function App() {
       setMpMenuError(null);
       setShowMultiplayerMenu(true);
     };
+    // ---- The Astro Rocket statue asks "do you want to play?" ----
+    scene.onAstroRocketClicked = () => {
+      stampInteraction();
+      sound.playSelectDing();
+      setShowAstroRocketPrompt(true);
+    };
 
     // ---- The Birthday Cake Store: click it to walk in through the transition ----
     scene.onCakeStoreClicked = () => {
@@ -1325,6 +1368,88 @@ export default function App() {
         happiness: Math.min(100, prev.happiness + 6),
       }));
       showToast(t("🪑 Ahhh… a nice bench rest! (+12 Energy, +6 Joy)"));
+    };
+
+    // ---- Biscuit Bottom Park: fountain, ducks, picnics, playground, kiosk ----
+    // Every park feature is tap-able; rewards are rate-limited so the park
+    // stays fun without becoming an infinite stat tap.
+    const parkLastRewardAt: Record<string, number> = {};
+    const parkReward = (
+      key: string,
+      cooldownMs: number,
+      toast: string,
+      apply: (prev: PetStats) => PetStats
+    ) => {
+      stampInteraction();
+      const now = Date.now();
+      const rewarded = (parkLastRewardAt[key] ?? 0) + cooldownMs <= now;
+      parkLastRewardAt[key] = now;
+      setStats((prev) => (rewarded ? apply(prev) : { ...prev, lastInteractionAt: now }));
+      showToast(t(toast));
+    };
+    scene.onParkDuckPoked = () => {
+      parkReward(
+        "duck",
+        6000,
+        "🦆 Quack-quack! The pond crew says hi! (+4 Joy)",
+        (prev) => ({ ...prev, happiness: Math.min(100, prev.happiness + 4) })
+      );
+    };
+    scene.onParkFountainTapped = () => {
+      parkReward(
+        "fountain",
+        15000,
+        "⛲ Splash-tastic! The fountain is magnificent! (+6 Joy)",
+        (prev) => ({ ...prev, happiness: Math.min(100, prev.happiness + 6) })
+      );
+    };
+    scene.onParkPicnicTapped = () => {
+      parkReward(
+        "picnic",
+        30000,
+        "🧺 Nom nom… the picnic sandwiches were delicious! (+10 Energy, +4 Joy)",
+        (prev) => ({
+          ...prev,
+          energy: Math.min(100, prev.energy + 10),
+          happiness: Math.min(100, prev.happiness + 4),
+        })
+      );
+    };
+    scene.onParkPlaygroundTapped = () => {
+      parkReward(
+        "playground",
+        20000,
+        "🛝 Wheee! The swings are the best! (+8 Joy, -2 Energy)",
+        (prev) => ({
+          ...prev,
+          happiness: Math.min(100, prev.happiness + 8),
+          energy: Math.max(0, prev.energy - 2),
+        })
+      );
+    };
+    scene.onParkKioskTapped = () => {
+      parkReward(
+        "kiosk",
+        20000,
+        "🍋 A juicy lemonade at the kiosk! (+5 Energy)",
+        (prev) => ({ ...prev, energy: Math.min(100, prev.energy + 5) })
+      );
+    };
+    scene.onParkGazeboTapped = () => {
+      parkReward(
+        "gazebo",
+        20000,
+        "⛱️ A shady rest in the gazebo… so peaceful! (+8 Energy)",
+        (prev) => ({ ...prev, energy: Math.min(100, prev.energy + 8) })
+      );
+    };
+    scene.onParkPondTapped = () => {
+      parkReward(
+        "pond",
+        10000,
+        "🦆 The ducks paddle over for a look! (+3 Joy)",
+        (prev) => ({ ...prev, happiness: Math.min(100, prev.happiness + 3) })
+      );
     };
 
     // ---- Boutique Row neighbours: Halloween trick-or-treat ----
@@ -1495,10 +1620,13 @@ export default function App() {
       sound.playButtonTap();
       setShowCampfireStatus(true);
     };
+    // City billboard (Empire State screen): step INSIDE the live Happy TV
+    // studio — two host dogs broadcast the update show. The paper still
+    // lives in Happy's mouth (tap him) and behind the show's news button.
     scene.onNewsScreenClicked = () => {
       sound.playButtonTap();
       stampInteraction();
-      setShowNews(true);
+      setShowTVStudio(true);
     };
     // Happy carries the morning newspaper in his mouth until you tap him.
     // It stays visible so you can always tap it to read the news again.
@@ -1611,12 +1739,13 @@ export default function App() {
   // scene's click handler so taps never leak into the world. During an active
   // in-world board game the gate stays OPEN (the scene handles board taps).
   useEffect(() => {
-    const blocked = showTabletopMenu || showWardrobe || airportAdventure !== null || showAirportConfirm;
+    const blocked =
+      showTabletopMenu || showWardrobe || airportAdventure !== null || showAirportConfirm || showTVStudio;
     if (parkSceneRef.current) parkSceneRef.current.inputEnabled = !blocked;
     return () => {
       if (parkSceneRef.current) parkSceneRef.current.inputEnabled = true;
     };
-  }, [showTabletopMenu, showWardrobe, airportAdventure, showAirportConfirm]);
+  }, [showTabletopMenu, showWardrobe, airportAdventure, showAirportConfirm, showTVStudio]);
 
   /**
    * Halloween Easter egg: on Halloween the Witch Hat is granted + equipped
@@ -1687,6 +1816,7 @@ export default function App() {
     showDungeons ||
     showAdvent ||
     showNews ||
+    showTVStudio ||
     showFlagQuestion ||
     showCampfireStatus;
 
@@ -4033,10 +4163,19 @@ export default function App() {
         />
       )}
 
-      {/* Happy Collection: 100 3D dog cards, hourly packs and QR trading */}
+      {/* Happy Collection: the card game — 100 3D dog cards, rip-open packs, duels and QR trading */}
       {showHappyCollection && (
         <HappyCollectionModal
           dogName={stats.name}
+          coins={stats.coins}
+          onEarnCoins={(n) => {
+            setStats((prev) => ({ ...prev, coins: prev.coins + n }));
+            bumpLifetime("coinsEarned", n);
+            setAchTick((t) => t + 1);
+          }}
+          onSpendCoins={(n) => {
+            setStats((prev) => ({ ...prev, coins: Math.max(0, prev.coins - n) }));
+          }}
           onClose={() => setShowHappyCollection(false)}
         />
       )}
@@ -4298,6 +4437,9 @@ export default function App() {
         <CampfireStatusModal dogName={stats.name} onClose={() => setShowCampfireStatus(false)} />
       )}
 
+      {/* ===== Site intro: flying-star video → present → main screen ===== */}
+      {!introDone && <SiteIntro onDone={() => setIntroDone(true)} />}
+
       {/* ===== Title screen: "Happy" + splashes + Start + Settings ===== */}
       {menuVisible && (
         <MainMenu
@@ -4338,6 +4480,24 @@ export default function App() {
           onUseMedicine={handleUseMedicine}
           onBuyMedicine={handleBuyMedicine}
           onClose={() => setShowHealthPanel(false)}
+        />
+      )}
+
+      {/* ===== Happy TV — the live 3D update show (city billboard) ===== */}
+      {showTVStudio && !menuVisible && (
+        <HappyTVShow
+          dogName={stats.name}
+          breed={stats.breed}
+          collarColor={stats.collarColor}
+          level={stats.level}
+          coins={stats.coins}
+          happiness={stats.happiness}
+          energy={stats.energy}
+          onClose={() => setShowTVStudio(false)}
+          onOpenNews={() => {
+            setShowTVStudio(false);
+            setShowNews(true);
+          }}
         />
       )}
 
@@ -4460,6 +4620,36 @@ export default function App() {
                 {t("Let's race!")}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showAstroRocketPrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-3xl bg-gradient-to-b from-indigo-950 to-slate-950 border border-emerald-400/30 shadow-2xl p-6 text-white text-center">
+            <div className="text-5xl mb-2 animate-bounce">🚀</div>
+            <h2 className="text-2xl font-black tracking-wide">{t("Astro Rocket")}</h2>
+            <p className="mt-3 text-base font-bold text-emerald-300">
+              {t("Do you want to play?")}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              {t("Blast off to the Astro Rocket game at rocket-game.giessen.dev")}
+            </p>
+            <button
+              onClick={handleAstroRocketPlay}
+              className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 font-black text-base transition-colors cursor-pointer active:scale-[0.99]"
+            >
+              🚀 {t("Play!")}
+            </button>
+            <button
+              onClick={() => {
+                sound.playButtonTap();
+                setShowAstroRocketPrompt(false);
+              }}
+              className="mt-3 w-full px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-semibold transition-colors cursor-pointer"
+            >
+              {t("Not now")}
+            </button>
           </div>
         </div>
       )}

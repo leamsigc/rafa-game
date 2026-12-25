@@ -9,15 +9,12 @@ import {
   Zap,
   Sparkles,
   Play,
-  ChevronUp,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { sound } from "../../utils/audio";
 import { RacingLogo } from "../airport/RacingLogo";
 import { useT } from "../i18n/I18nContext";
+import { TouchJoystick } from "../../components/TouchJoystick";
 
 export interface RaceTrackTheme {
   id: string;
@@ -1786,13 +1783,6 @@ export const CarRaceMiniGame: React.FC<CarRaceMiniGameProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dogName, dogEnergy, track?.id, trackTheme]);
 
-  const hold = (key: "w" | "a" | "s" | "d", down: boolean) => {
-    keysRef.current[key] = down;
-  };
-
-  const padBtn =
-    "pointer-events-auto select-none touch-none w-12 h-12 rounded-xl bg-white/12 border border-white/25 text-white flex items-center justify-center active:bg-white/30 backdrop-blur-sm transition-colors";
-
   return (
     <div ref={rootRef} className="fixed inset-0 z-50 flex flex-col bg-[#0b1220] text-white animate-in fade-in duration-150">
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -1970,26 +1960,19 @@ export const CarRaceMiniGame: React.FC<CarRaceMiniGameProps> = ({
             </button>
           )}
 
-          {/* Mobile touch controls */}
+          {/* Touch controls: one thumb-stick — sideways steers, up/down drives */}
           {phase === "racing" && (
-            <>
-              <div className="absolute bottom-3 left-3 flex items-center gap-2">
-                <button className={padBtn} onPointerDown={() => hold("a", true)} onPointerUp={() => hold("a", false)} onPointerLeave={() => hold("a", false)} aria-label={t("Steer left")}>
-                  <ChevronLeft className="w-6 h-6" />
-                </button>
-                <button className={padBtn} onPointerDown={() => hold("d", true)} onPointerUp={() => hold("d", false)} onPointerLeave={() => hold("d", false)} aria-label={t("Steer right")}>
-                  <ChevronRight className="w-6 h-6" />
-                </button>
-              </div>
-              <div className="absolute bottom-3 right-3 flex flex-col gap-2 items-end">
-                <button className={`${padBtn} !bg-emerald-500/40 !border-emerald-300/40`} onPointerDown={() => hold("w", true)} onPointerUp={() => hold("w", false)} onPointerLeave={() => hold("w", false)} aria-label={t("Accelerate")}>
-                  <ChevronUp className="w-6 h-6" />
-                </button>
-                <button className={`${padBtn} !bg-rose-500/40 !border-rose-300/40`} onPointerDown={() => hold("s", true)} onPointerUp={() => hold("s", false)} onPointerLeave={() => hold("s", false)} aria-label={t("Brake")}>
-                  <ChevronDown className="w-6 h-6" />
-                </button>
-              </div>
-            </>
+            <div className="absolute bottom-4 left-4 z-10">
+              <TouchJoystick
+                onChange={(x, y) => {
+                  const k = keysRef.current;
+                  k.a = x < -0.3;
+                  k.d = x > 0.3;
+                  k.w = y > 0.3;
+                  k.s = y < -0.3;
+                }}
+              />
+            </div>
           )}
 
           {/* Result overlay */}

@@ -7,6 +7,8 @@ import {
   PackageOpen,
   Repeat2,
   Sparkles,
+  Swords,
+  Trophy,
   X,
 } from "lucide-react";
 import { useT } from "../i18n/I18nContext";
@@ -19,11 +21,20 @@ import {
   type HappyCard,
 } from "./cardCatalog";
 import {
+  BOOSTER_PRICE,
+  COMPLETION_REWARD,
+  DAILY_PACK_SIZE,
   MAX_PACKS,
+  canClaimDaily,
+  claimDailyPack,
   getCollectionState,
   getCount,
   getDuplicateIds,
+  getOwnedCards,
   getOwnedIds,
+  grantBoosterPack,
+  isCollectionComplete,
+  markCompletionClaimed,
   nextPackAt,
   openPack,
   refreshCollectionPacks,
@@ -31,13 +42,19 @@ import {
   type CollectionState,
 } from "./collectionStore";
 import { TradePanel } from "./TradePanel";
+import { CollectionBattle } from "./CollectionBattle";
+import { CollectionCardInspector } from "./CollectionCardInspector";
+import { CollectionPackOpening, type PackKind } from "./CollectionPackOpening";
 
 interface HappyCollectionModalProps {
   dogName: string;
+  coins: number;
+  onEarnCoins: (n: number) => void;
+  onSpendCoins: (n: number) => void;
   onClose: () => void;
 }
 
-type Tab = "collection" | "trade";
+type Tab = "collection" | "packs" | "battle" | "trade";
 type Filter = "all" | "owned" | "missing" | "duplicates" | "sparkly";
 
 function formatCountdown(ms: number): string {
@@ -47,13 +64,17 @@ function formatCountdown(ms: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-interface PackResult {
+interface RipSession {
+  kind: PackKind;
   cards: HappyCard[];
   newIds: number[];
 }
 
 export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
   dogName,
+  coins,
+  onEarnCoins,
+  onSpendCoins,
   onClose,
 }) => {
   const t = useT();
@@ -61,8 +82,7 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
   const [tab, setTab] = useState<Tab>("collection");
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [packResult, setPackResult] = useState<PackResult | null>(null);
-  const [revealed, setRevealed] = useState(0);
+  const [rip, setRip] = useState<RipSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [presetOfferId, setPresetOfferId] = useState<number | null>(null);
 
@@ -86,22 +106,6 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
     return () => window.clearInterval(id);
   }, []);
 
-  // Animate the three cards of a fresh pack.
-  useEffect(() => {
-    if (!packResult) return;
-    setRevealed(0);
-    const timers: number[] = [];
-    packResult.cards.forEach((_, index) => {
-      timers.push(
-        window.setTimeout(() => {
-          setRevealed(index + 1);
-          sound.playButtonTap();
-        }, 420 * (index + 1))
-      );
-    });
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [packResult]);
-
   const ownedIds = useMemo(() => new Set(getOwnedIds(state)), [state]);
   const duplicateIds = useMemo(() => new Set(getDuplicateIds(state)), [state]);
   const ownedCount = ownedIds.size;
@@ -114,6 +118,7 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
     [state.counts]
   );
   const duplicateCount = duplicateIds.size;
+  const ownedCardsList = useMemo(() => getOwnedCards(state), [state]);
 
   const selectedCard = selectedId ? HAPPY_CARDS.find((card) => card.id === selectedId) ?? null : null;
 
@@ -132,24 +137,65 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
     }
   }, [filter, ownedIds, duplicateIds]);
 
-  const handleOpenPack = () => {
-    const result = openPack();
-    if (!result) {
+  const remaining = Math.max(0, nextPackAt(state) - now);
+  const packsFull = state.packs >= MAX_PACKS;
+  const dailyReady = canClaimDaily(state);
+  const prizeEligible = isCollectionComplete(state) && !state.completionClaimed;
+
+  /** Roll a pack and open the fullscreen rip overlay. */
+  const handleRipPack = (kind: PackKind) => {
+    if (kind === "hourly") {
+      const result = openPack();
+      if (!result) {
+        sound.playBark("low");
+        return;
+      }
+      sound.playWhistle();
+      setRip({ kind, cards: result.cards, newIds: result.newIds });
+    } else if (kind === "daily") {
+      if (!canClaimDaily(state)) {
+        sound.playBark("low");
+        return;
+      }
+      const result = claimDailyPack();
+      if (!result) {
+        sound.playBark("low");
+        return;
+      }
+      sound.playWhistle();
+      setRip({ kind, cards: result.cards, newIds: result.newIds });
+    } else {
+      if (coins < BOOSTER_PRICE) {
+        sound.playBark("low");
+        return;
+      }
+      onSpendCoins(BOOSTER_PRICE);
+      const result = grantBoosterPack();
+      sound.playPotReveal();
+      setRip({ kind, cards: result.cards, newIds: result.newIds });
+    }
+    setState(getCollectionState());
+  };
+
+  const handleClaimPrize = () => {
+    if (!markCompletionClaimed()) {
       sound.playBark("low");
       return;
     }
-    setPackResult(result);
+    onEarnCoins(COMPLETION_REWARD);
+    sound.playRewardFanfare();
     setState(getCollectionState());
-    sound.playWhistle();
   };
 
-  const remaining = Math.max(0, nextPackAt(state) - now);
-  const packsFull = state.packs >= MAX_PACKS;
-
-  const openTradeFor = (card: HappyCard) => {
-    setPresetOfferId(card.id);
-    setSelectedId(null);
-    setTab("trade");
+  const stepInspector = (dir: 1 | -1) => {
+    if (selectedId == null) return;
+    const idx = visibleCards.findIndex((c) => c.id === selectedId);
+    if (idx < 0) return;
+    const next = visibleCards[(idx + dir + visibleCards.length) % visibleCards.length];
+    if (next) {
+      setSelectedId(next.id);
+      sound.playButtonTap();
+    }
   };
 
   const filters: { id: Filter; label: string; count: number }[] = [
@@ -183,13 +229,18 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
                 </p>
               </div>
             </div>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-full bg-white/15 hover:bg-white/30 transition cursor-pointer"
-              aria-label={t("Close Happy Collection")}
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-black">
+                🪙 {coins}
+              </span>
+              <button
+                onClick={onClose}
+                className="p-2 rounded-full bg-white/15 hover:bg-white/30 transition cursor-pointer"
+                aria-label={t("Close Happy Collection")}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Progress */}
@@ -205,7 +256,7 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
         <div className="shrink-0 flex gap-1.5 border-b border-violet-900/10 bg-white/70 px-4 py-2">
           <button
             onClick={() => setTab("collection")}
-            className={`flex-1 rounded-xl px-3 py-2 text-xs font-black transition cursor-pointer ${
+            className={`flex-1 rounded-xl px-2 py-2 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
               tab === "collection"
                 ? "bg-violet-600 text-white shadow"
                 : "text-violet-800 hover:bg-violet-100"
@@ -214,61 +265,135 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
             🃏 {t("Collection")}
           </button>
           <button
+            onClick={() => setTab("packs")}
+            className={`relative flex-1 rounded-xl px-2 py-2 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
+              tab === "packs"
+                ? "bg-violet-600 text-white shadow"
+                : "text-violet-800 hover:bg-violet-100"
+            }`}
+          >
+            🎁 {t("Packs")}
+            {(state.packs > 0 || dailyReady) && tab !== "packs" && (
+              <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+            )}
+          </button>
+          <button
+            onClick={() => setTab("battle")}
+            className={`flex-1 rounded-xl px-2 py-2 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
+              tab === "battle"
+                ? "bg-violet-600 text-white shadow"
+                : "text-violet-800 hover:bg-violet-100"
+            }`}
+          >
+            ⚔️ {t("Battle")}
+          </button>
+          <button
             onClick={() => setTab("trade")}
-            className={`relative flex-1 rounded-xl px-3 py-2 text-xs font-black transition cursor-pointer ${
+            className={`relative flex-1 rounded-xl px-2 py-2 text-[11px] font-black transition cursor-pointer whitespace-nowrap ${
               tab === "trade"
                 ? "bg-violet-600 text-white shadow"
                 : "text-violet-800 hover:bg-violet-100"
             }`}
           >
-            <span className="inline-flex items-center gap-1.5">
-              <Repeat2 className="w-3.5 h-3.5" /> {t("Trade with a friend")}
+            <span className="inline-flex items-center gap-1">
+              <Repeat2 className="w-3.5 h-3.5" /> {t("Trade")}
             </span>
             {state.pendingOffer && (
-              <span className="absolute top-1 right-2 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-white" />
+              <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-white" />
             )}
           </button>
         </div>
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto px-4 py-3">
-          {tab === "collection" ? (
+          {tab === "collection" && (
             <>
-              {/* Hourly pack */}
-              <div className="mb-3 flex items-center gap-3 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-50 to-rose-50 p-3">
-                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-inner">
-                  <PackageOpen className="w-7 h-7" />
-                  {state.packs > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-rose-600 text-[11px] font-black flex items-center justify-center border-2 border-white">
-                      {state.packs}
-                    </span>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-black text-amber-950">
-                    {packsFull ? t("Pack bank is full") : t("Your Happy Pack")}
-                  </p>
-                  <p className="text-[10px] font-bold text-amber-900/70 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {packsFull
-                      ? t("Open a pack to make room for the next hourly one.")
-                      : remaining > 0
-                      ? t("Next pack in {time}", { time: formatCountdown(remaining) })
-                      : t("A new pack just arrived!")}
-                  </p>
-                </div>
+              {/* Pack status strip */}
+              <div className="mb-3 grid grid-cols-3 gap-2">
                 <button
-                  onClick={handleOpenPack}
-                  disabled={state.packs <= 0}
-                  className="shrink-0 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 py-2.5 text-xs font-black text-white shadow-lg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer active:scale-95 transition flex items-center gap-1.5"
+                  onClick={() => setTab("packs")}
+                  className="rounded-2xl border border-amber-300/70 bg-gradient-to-br from-amber-50 to-rose-50 p-2.5 text-left cursor-pointer hover:brightness-105 transition"
                 >
-                  <Gift className="w-4 h-4" />
-                  {state.packs > 0 ? t("Open pack") : t("No packs yet")}
+                  <p className="flex items-center gap-1 text-[9px] font-black text-amber-950">
+                    <PackageOpen className="h-3 w-3" /> {t("Hourly packs")}
+                  </p>
+                  <p className="mt-0.5 text-sm font-black text-amber-900">
+                    {state.packs}/{MAX_PACKS}
+                  </p>
+                  <p className="text-[8px] font-bold text-amber-900/60">
+                    {packsFull
+                      ? t("Bank full — rip one open!")
+                      : remaining > 0
+                      ? t("Next in {time}", { time: formatCountdown(remaining) })
+                      : t("Ready to rip!")}
+                  </p>
                 </button>
+                <button
+                  onClick={() => setTab("packs")}
+                  className={`rounded-2xl border p-2.5 text-left cursor-pointer hover:brightness-105 transition ${
+                    dailyReady
+                      ? "border-emerald-300/70 bg-gradient-to-br from-emerald-50 to-teal-50"
+                      : "border-slate-200 bg-slate-50"
+                  }`}
+                >
+                  <p
+                    className={`flex items-center gap-1 text-[9px] font-black ${
+                      dailyReady ? "text-emerald-950" : "text-slate-500"
+                    }`}
+                  >
+                    🌟 {t("Daily free")}
+                  </p>
+                  <p
+                    className={`mt-0.5 text-sm font-black ${
+                      dailyReady ? "text-emerald-700" : "text-slate-400"
+                    }`}
+                  >
+                    {dailyReady ? t("Ready!") : t("Claimed ✓")}
+                  </p>
+                  <p
+                    className={`text-[8px] font-bold ${
+                      dailyReady ? "text-emerald-900/60" : "text-slate-400/70"
+                    }`}
+                  >
+                    {t("{n} cards, once a day", { n: DAILY_PACK_SIZE })}
+                  </p>
+                </button>
+                <div className="rounded-2xl border border-violet-300/70 bg-gradient-to-br from-violet-50 to-fuchsia-50 p-2.5">
+                  <p className="flex items-center gap-1 text-[9px] font-black text-violet-950">
+                    <Trophy className="h-3 w-3" /> {t("Grand prize")}
+                  </p>
+                  <p className="mt-0.5 text-sm font-black text-violet-700">
+                    🪙 {COMPLETION_REWARD.toLocaleString()}
+                  </p>
+                  <p className="text-[8px] font-bold text-violet-900/60">
+                    {t("{owned}/100 collected", { owned: ownedCount })}
+                  </p>
+                </div>
               </div>
 
+              {/* Completion prize banner */}
+              {prizeEligible && (
+                <div className="mb-3 flex items-center gap-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-100 via-yellow-50 to-amber-100 p-3">
+                  <Trophy className="h-8 w-8 shrink-0 text-amber-500" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black text-amber-950">
+                      {t("Series complete — claim your grand prize!")}
+                    </p>
+                    <p className="text-[10px] font-bold text-amber-900/70">
+                      {t("All 100 cards collected — one-time reward: 10,000 coins!")}
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleClaimPrize}
+                    className="shrink-0 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-3 py-2 text-[11px] font-black text-amber-950 shadow-lg cursor-pointer active:scale-95 transition"
+                  >
+                    {t("Claim {coins}", { coins: COMPLETION_REWARD.toLocaleString() })}
+                  </button>
+                </div>
+              )}
+
               <p className="mb-3 text-[10px] font-bold text-slate-500">
-                {t("One little pack every hour (up to 3). Each pack holds 3 cards with one guaranteed new card — the ten ✨ sparkly cards are rare.")}
+                {t("Tap any card to inspect it in 3D — spin it to see the back.")}
               </p>
 
               {/* Filters */}
@@ -350,7 +475,154 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
                 </div>
               )}
             </>
-          ) : (
+          )}
+
+          {tab === "packs" && (
+            <div className="flex flex-col gap-3 py-1">
+              <p className="text-[10px] font-bold text-slate-500">
+                {t(
+                  "Rip packs open with a drag — every pack holds cards with one guaranteed new one."
+                )}
+              </p>
+
+              {/* Hourly pack */}
+              <div className="flex items-center gap-3 rounded-2xl border border-amber-300/70 bg-gradient-to-r from-amber-50 to-rose-50 p-3">
+                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-inner">
+                  <PackageOpen className="w-7 h-7" />
+                  {state.packs > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-rose-600 text-[11px] font-black flex items-center justify-center border-2 border-white">
+                      {state.packs}
+                    </span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-black text-amber-950">
+                    🎁 {t("Happy Pack")} · {t("3 cards")}
+                  </p>
+                  <p className="text-[10px] font-bold text-amber-900/70 flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    {packsFull
+                      ? t("Pack bank is full")
+                      : remaining > 0
+                      ? t("Next pack in {time}", { time: formatCountdown(remaining) })
+                      : t("A new pack just arrived!")}
+                  </p>
+                  <p className="text-[9px] font-bold text-amber-900/50">
+                    {t("Earned one every hour (up to 3).")}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleRipPack("hourly")}
+                  disabled={state.packs <= 0}
+                  className="shrink-0 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 py-2.5 text-xs font-black text-white shadow-lg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer active:scale-95 transition flex items-center gap-1.5"
+                >
+                  <Gift className="w-4 h-4" />
+                  {state.packs > 0 ? t("Rip open") : t("No packs yet")}
+                </button>
+              </div>
+
+              {/* Daily free pack */}
+              <div
+                className={`flex items-center gap-3 rounded-2xl border p-3 ${
+                  dailyReady
+                    ? "border-emerald-300/70 bg-gradient-to-r from-emerald-50 to-teal-50"
+                    : "border-slate-200 bg-slate-50"
+                }`}
+              >
+                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-2xl shadow-inner">
+                  🌟
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`text-xs font-black ${
+                      dailyReady ? "text-emerald-950" : "text-slate-500"
+                    }`}
+                  >
+                    {t("Daily Free Pack")} · {t("3 cards")}
+                  </p>
+                  <p
+                    className={`text-[10px] font-bold ${
+                      dailyReady ? "text-emerald-900/70" : "text-slate-400"
+                    }`}
+                  >
+                    {dailyReady
+                      ? t("Free every day — come back tomorrow for the next one!")
+                      : t("Claimed today ✓")}
+                  </p>
+                  <p
+                    className={`text-[9px] font-bold ${
+                      dailyReady ? "text-emerald-900/50" : "text-slate-400/70"
+                    }`}
+                  >
+                    {t("Same odds as hourly packs, zero cost.")}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleRipPack("daily")}
+                  disabled={!dailyReady}
+                  className="shrink-0 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2.5 text-xs font-black text-white shadow-lg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer active:scale-95 transition flex items-center gap-1.5"
+                >
+                  {dailyReady ? t("Claim free pack") : t("✓")}
+                </button>
+              </div>
+
+              {/* Booster pack */}
+              <div className="flex items-center gap-3 rounded-2xl border border-orange-300/70 bg-gradient-to-r from-orange-50 to-amber-50 p-3">
+                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-2xl shadow-inner">
+                  🦴
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-black text-orange-950">
+                    {t("Booster Pack")} · {t("5 cards")}
+                  </p>
+                  <p className="text-[10px] font-bold text-orange-900/70">
+                    {t("Double the cards and a 15% ✨ sparkly chance.")}
+                  </p>
+                  <p className="text-[9px] font-bold text-orange-900/50">
+                    {t("Best value for finishing the collection.")}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleRipPack("booster")}
+                  disabled={coins < BOOSTER_PRICE}
+                  className="shrink-0 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2.5 text-xs font-black text-amber-950 shadow-lg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer active:scale-95 transition flex items-center gap-1.5"
+                >
+                  🪙 {t("Buy for {price}", { price: BOOSTER_PRICE })}
+                </button>
+              </div>
+
+              {prizeEligible && (
+                <div className="flex items-center justify-center gap-2 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3 text-center">
+                  <Trophy className="h-5 w-5 shrink-0 text-amber-500" />
+                  <p className="text-[10px] font-black text-amber-950">
+                    {t("Collection complete! Claim {coins} coins in the Collection tab.", {
+                      coins: COMPLETION_REWARD.toLocaleString(),
+                    })}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "battle" && (
+            <div>
+              <div className="mb-2 flex items-center justify-center gap-2 text-[10px] font-black text-slate-500">
+                <span className="flex items-center gap-1 text-violet-600">
+                  <Swords className="h-3.5 w-3.5" /> {t("Card Duels")}
+                </span>
+                <span>·</span>
+                <span className="text-emerald-600">
+                  {t("Wins")}: {state.wins}
+                </span>
+                <span className="text-rose-500">
+                  {t("Losses")}: {state.losses}
+                </span>
+              </div>
+              <CollectionBattle ownedCards={ownedCardsList} onEarnCoins={onEarnCoins} />
+            </div>
+          )}
+
+          {tab === "trade" && (
             <TradePanel
               state={state}
               dogName={dogName}
@@ -360,146 +632,36 @@ export const HappyCollectionModal: React.FC<HappyCollectionModalProps> = ({
           )}
         </div>
 
-        {/* Card detail sheet */}
-        {selectedCard && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-xs rounded-3xl border-4 border-white bg-[#FFF7ED] p-4 shadow-2xl">
-              <div className="flex items-start justify-between">
-                <p className="text-[10px] font-black text-slate-400">
-                  {cardNumber(selectedCard.id)} · {t("Happy Card")}
-                </p>
-                <button
-                  onClick={() => setSelectedId(null)}
-                  className="rounded-full bg-slate-100 p-1.5 text-slate-500 hover:bg-slate-200 cursor-pointer"
-                  aria-label={t("Close card")}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div
-                className={`mt-2 overflow-hidden rounded-2xl ${
-                  selectedCard.sparkly
-                    ? "p-[3px] bg-gradient-to-br from-amber-300 via-fuchsia-400 to-cyan-300 shadow-[0_0_24px_rgba(244,114,182,0.55)]"
-                    : ""
-                }`}
-              >
-                <div className="relative overflow-hidden rounded-xl bg-slate-900">
-                  {ownedIds.has(selectedCard.id) ? (
-                    <HappyCardArt card={selectedCard} className="aspect-[3/4] w-full" eager />
-                  ) : (
-                    <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-800 to-slate-950 text-slate-500">
-                      <Lock className="w-8 h-8" />
-                      <p className="text-[10px] font-black">{t("Not collected yet")}</p>
-                    </div>
-                  )}
-                  {selectedCard.sparkly && ownedIds.has(selectedCard.id) && (
-                    <span className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/50 to-transparent opacity-60 mix-blend-screen animate-pulse" />
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-3 space-y-1 text-center">
-                <h3 className="text-sm font-black text-slate-800">{selectedCard.name}</h3>
-                <p className="text-[10px] font-bold text-slate-500">
-                  {selectedCard.sparkly ? t("✨ Sparkly holo card") : t("Classic card")}
-                  {" · "}
-                  {t("Owned ×{n}", { n: getCount(state, selectedCard.id) })}
-                </p>
-                <p className="rounded-xl bg-violet-50 px-3 py-2 text-[11px] font-black italic text-violet-700">
-                  “{t(HAPPY_CARD_MOTTO)}”
-                </p>
-              </div>
-
-              {duplicateIds.has(selectedCard.id) && (
-                <button
-                  onClick={() => openTradeFor(selectedCard)}
-                  className="mt-3 w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 py-2.5 text-xs font-black text-white shadow-lg cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5"
-                >
-                  <Repeat2 className="w-4 h-4" /> {t("Trade this duplicate")}
-                </button>
-              )}
-              {!ownedIds.has(selectedCard.id) && (
-                <p className="mt-3 text-center text-[10px] font-bold text-slate-400">
-                  {t("Keep opening hourly packs to find it — or trade a duplicate with a friend.")}
-                </p>
-              )}
-            </div>
-          </div>
+        {/* 3D card inspector */}
+        {selectedCard && !rip && (
+          <CollectionCardInspector
+            card={selectedCard}
+            owned={ownedIds.has(selectedCard.id)}
+            count={getCount(state, selectedCard.id)}
+            onClose={() => setSelectedId(null)}
+            onPrev={() => stepInspector(-1)}
+            onNext={() => stepInspector(1)}
+            onTradeDuplicate={() => {
+              if (selectedCard) {
+                setPresetOfferId(selectedCard.id);
+                setSelectedId(null);
+                setTab("trade");
+              }
+            }}
+          />
         )}
 
-        {/* Pack reveal overlay */}
-        {packResult && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#160f2e]/95 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-md text-center">
-              <div className="mb-2 text-3xl">🦴✨</div>
-              <h3 className="text-base font-black text-white">
-                {revealed >= packResult.cards.length ? t("Pack opened!") : t("Opening your pack…")}
-              </h3>
-              <p className="text-[10px] font-bold text-white/60">
-                {t("Every card shares the same motto:")} “{t(HAPPY_CARD_MOTTO)}”
-              </p>
-
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                {packResult.cards.map((card, index) => (
-                  <div
-                    key={`${card.id}-${index}`}
-                    className={`transition-all duration-500 ${
-                      revealed > index
-                        ? "translate-y-0 scale-100 opacity-100"
-                        : "translate-y-4 scale-90 opacity-0"
-                    }`}
-                  >
-                    <div
-                      className={`relative overflow-hidden rounded-xl ${
-                        card.sparkly
-                          ? "p-[2px] bg-gradient-to-br from-amber-300 via-fuchsia-400 to-cyan-300"
-                          : "border border-white/20"
-                      }`}
-                    >
-                      <div className="relative overflow-hidden rounded-[10px] bg-slate-900">
-                        <HappyCardArt card={card} className="aspect-[3/4] w-full" eager />
-                        {packResult.newIds.includes(card.id) && (
-                          <span className="absolute top-1 left-1 rounded bg-lime-400 px-1.5 py-0.5 text-[8px] font-black text-lime-950">
-                            {t("NEW")}
-                          </span>
-                        )}
-                        {card.sparkly && (
-                          <span className="absolute top-1 right-1 text-xs drop-shadow">✨</span>
-                        )}
-                      </div>
-                    </div>
-                    <p className="mt-1 text-[9px] font-black leading-tight text-white/90 line-clamp-2">
-                      {card.name}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-4 flex gap-2">
-                {state.packs > 0 && (
-                  <button
-                    onClick={handleOpenPack}
-                    className="flex-1 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-500 px-4 py-2.5 text-xs font-black text-white shadow-lg cursor-pointer active:scale-95 transition"
-                  >
-                    {t("Open another ({n})", { n: state.packs })}
-                  </button>
-                )}
-                <button
-                  onClick={() => setPackResult(null)}
-                  className="flex-1 rounded-xl bg-white/15 px-4 py-2.5 text-xs font-black text-white border border-white/25 cursor-pointer active:scale-95 transition"
-                >
-                  {t("Done")}
-                </button>
-              </div>
-
-              {revealed >= packResult.cards.length && packResult.newIds.length > 0 && (
-                <p className="mt-2 text-[10px] font-bold text-lime-300">
-                  {t("+{n} new card(s) added to your collection!", { n: packResult.newIds.length })}
-                </p>
-              )}
-            </div>
-          </div>
+        {/* Rip-open pack overlay */}
+        {rip && (
+          <CollectionPackOpening
+            kind={rip.kind}
+            cards={rip.cards}
+            newIds={rip.newIds}
+            onDone={() => {
+              setRip(null);
+              setState(getCollectionState());
+            }}
+          />
         )}
 
         {/* Footer hint */}

@@ -137,6 +137,16 @@ export class ParkScene {
   private mpMachinePulse: number = 0;
   private mpScreenMat: THREE.MeshStandardMaterial | null = null;
 
+  // ---- ASTRO ROCKET statue: the pixel-art rocket on its space-rock base,
+  // parked in a sky garden behind the multiplayer machine. Clicking it asks
+  // "Astro Rocket — do you want to play?" and the app opens rocket-game.
+  public onAstroRocketClicked?: () => void;
+  private rocketStatueGroup: THREE.Group = new THREE.Group();
+  private rocketFloatMesh: THREE.Object3D | null = null;
+  private rocketFlameMesh: THREE.Mesh | null = null;
+  private rocketGlowSprites: THREE.Sprite[] = [];
+  private rocketBobT = 0;
+
   // City buildings (clickable: supermarket + gym)
   private supermarketGroup: THREE.Group = new THREE.Group();
   private gymGroup: THREE.Group = new THREE.Group();
@@ -153,6 +163,35 @@ export class ParkScene {
 
   // ---- The Birthday Cake Store (pink house on the extended city road) ----
   private cakeStoreGroup: THREE.Group = new THREE.Group();
+  // Biscuit Bottom Park state
+  private biscuitParkGroup: THREE.Group | null = null;
+  private readonly PARK_CX = 30;
+  private readonly PARK_CZ = -16;
+  private fountainJets: {
+    mesh: THREE.Mesh;
+    phase: number;
+    speed: number;
+    baseY: number;
+    baseX: number;
+    baseZ: number;
+    arc: number;
+    dirX: number;
+    dirZ: number;
+  }[] = [];
+  private fountainDroplets: THREE.Mesh[] = [];
+  private fountainWaterMat: THREE.MeshStandardMaterial | null = null;
+  private fountainPondMesh: THREE.Mesh | null = null;
+  private parkDucks: {
+    group: THREE.Group;
+    base: THREE.Vector3;
+    phase: number;
+    speed: number;
+    wanderRadius: number;
+    quackCd: number;
+  }[] = [];
+  private parkPicnics: THREE.Group[] = [];
+  private parkGameProps: THREE.Object3D[] = [];
+  private parkSignGroup: THREE.Group | null = null;
   private cakeStoreInteriorGroup: THREE.Group = new THREE.Group();
   private cakeStoreFloorMesh!: THREE.Mesh;
   private cakeStoreDoorMesh!: THREE.Mesh;
@@ -322,9 +361,17 @@ export class ParkScene {
   public onTownHallFlagClicked?: () => void;
   private flagBubble: THREE.Sprite | null = null;
   private flagBubbleTimer = 0;
-  /** Jumbo TV screen on the Empire State Building — tap for Happy News. */
+  /** Jumbo TV screen on the Empire State Building — tap to enter Happy TV. */
   private newsScreenMesh: THREE.Mesh | null = null;
   public onNewsScreenClicked?: () => void;
+  /** Biscuit Bottom Park interactions (App shows toasts + rewards). */
+  public onParkDuckPoked?: (index: number) => void;
+  public onParkFountainTapped?: () => void;
+  public onParkPicnicTapped?: () => void;
+  public onParkPlaygroundTapped?: () => void;
+  public onParkKioskTapped?: () => void;
+  public onParkGazeboTapped?: () => void;
+  public onParkPondTapped?: () => void;
 
   // Bedroom cozy lamp + the ARCADE MACHINE (portal to the Galaxy Arcade)
   private bedLampShade!: THREE.Mesh;
@@ -366,6 +413,14 @@ export class ParkScene {
   private groundMesh!: THREE.Mesh;
   private skyDome!: THREE.Mesh;
   private dogHouseExteriorGroup: THREE.Group = new THREE.Group();
+  // The wooden door on Happy's house. Tapping the house sends Happy trotting
+  // over; he pushes the door open with his paw and only then goes inside.
+  private dogHouseDoorHinge: THREE.Group | null = null;
+  private dogHouseDoorAngle = 0;
+  private dogHouseDoorTarget = 0;
+  private dogHouseOpening = false;
+  private dogHouseOpenPhase: "idle" | "walk" | "paw" | "enter" = "idle";
+  private dogHouseOpenTimer = 0;
   /** Free-standing notice board ("pin wall") next to the dog house. */
   private noticeBoardGroup: THREE.Group = new THREE.Group();
   public onNoticeBoardClicked?: () => void;
@@ -510,8 +565,12 @@ export class ParkScene {
   private hallwayFloorMesh!: THREE.Mesh;
   private stairsGroup: THREE.Group = new THREE.Group();
   private stairsMatMesh!: THREE.Mesh;
-  private readonly STAIR_BASE = new THREE.Vector3(2.3, 0, 4.1);
-  private readonly STAIR_TOP = new THREE.Vector3(2.3, 2.8, -0.2);
+  // Climb path must match the actual staircase mesh in setupHallway: the
+  // steps sit at x=3.55 (treads span 2.85…4.25) with the handrail at x=2.75,
+  // climbing from z≈4.2 (front of the bottom step) to the landing at z≈-0.85.
+  // The old x=2.3 path slid Happy up thin air beside the handrail.
+  private readonly STAIR_BASE = new THREE.Vector3(3.55, 0, 4.7);
+  private readonly STAIR_TOP = new THREE.Vector3(3.55, 2.8, -0.35);
 
   // Upstairs bedroom elements (wider than deep)
   private upstairsFloorMesh!: THREE.Mesh;
@@ -565,6 +624,8 @@ export class ParkScene {
     to: THREE.Vector3;
     target: HouseRoom;
     label: string;
+    /** Floor height the walk starts from — the stair-top door walks at y=2.8. */
+    baseY: number;
   } | null = null;
   public onDoorWalkedThrough?: (room: HouseRoom, label: string) => void;
 
@@ -573,6 +634,9 @@ export class ParkScene {
 
   // Stair-climb animation state
   private climbAnim: { t: number; active: boolean } | null = null;
+  /** Runs when a climb ends: by default Happy walks through the black door
+   *  at the top of the stairs into the upstairs bedroom. */
+  private postClimb: (() => void) | null = null;
 
   // Edit mode (move / rotate furniture)
   public editMode: boolean = false;
@@ -945,6 +1009,11 @@ export class ParkScene {
     // MULTIPLAYER machine: half a spiral staircase climbing to a little booth
     this.buildMultiplayerMachine(11.4, 0, 2.5);
 
+    // ASTRO ROCKET statue: pixel-art rocket on a space rock, standing behind
+    // (north of) the multiplayer machine in the park lane. Chosen clear of the
+    // trees at (13.5, 0.5) / (11, -8) and off the x=9 path strip.
+    this.buildAstroRocketStatue(13.2, -3.2);
+
     // Dog House Exterior
     this.buildDogHouse(-5, 0, -4);
 
@@ -1097,6 +1166,245 @@ export class ParkScene {
     this.parkGroup.add(g);
   }
 
+  /**
+   * ASTRO ROCKET statue — a chunky pixel-art-style rocket (green body, dark
+   * nose, grey fins, blue/yellow portholes, flickering orange flame) hovering
+   * over a brown space-rock base, ringed by little pixel stars. Stands behind
+   * the multiplayer machine; clicking it fires onAstroRocketClicked and the
+   * app offers the rocket-game.giessen.dev launch.
+   */
+  private buildAstroRocketStatue(x: number, z: number) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+
+    // ---- Brown space-rock base: a cluster of squashed dodecahedrons ----
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.95 });
+    const rockDarkMat = new THREE.MeshStandardMaterial({ color: 0x5d3f26, roughness: 0.95 });
+    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+    const rockSpecs: Array<[number, number, number, number, number, boolean]> = [
+      [0, 0.42, 0, 1.15, 0.4, false],
+      [0.85, 0.28, 0.45, 0.62, 1.7, true],
+      [-0.8, 0.26, 0.35, 0.55, 2.6, true],
+      [0.15, 0.24, -0.85, 0.5, 0.9, false],
+      [-0.35, 0.58, -0.2, 0.5, 2.1, true],
+    ];
+    for (const [rx, ry, rz, s, rotY, dark] of rockSpecs) {
+      const rock = new THREE.Mesh(rockGeo, dark ? rockDarkMat : rockMat);
+      rock.position.set(rx, ry, rz);
+      rock.scale.set(s, s * 0.62, s);
+      rock.rotation.y = rotY;
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      g.add(rock);
+    }
+
+    // Little launch pad disc on top of the rocks
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.8, 0.95, 0.16, 10),
+      new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.6, metalness:0.3 })
+    );
+    pad.position.y = 1.0;
+    pad.castShadow = true;
+    pad.receiveShadow = true;
+    g.add(pad);
+
+    // ---- The rocket itself (hovers & slowly spins above the pad) ----
+    const rocket = new THREE.Group();
+    rocket.position.y = 1.9; // hover height; updateRocketStatue bobs ±0.12 around it
+
+    const greenMat = new THREE.MeshStandardMaterial({ color: 0x43a047, roughness: 0.55 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.5, metalness: 0.25 });
+    const grayMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.45, metalness: 0.35 });
+
+    // Body — chunky pixel-style box
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.5, 0.95), greenMat);
+    body.position.y = 1.2;
+    body.castShadow = true;
+    rocket.add(body);
+
+    // Nose — dark pyramid (4-sided cone, faces aligned to the box)
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.64, 0.72, 4), darkMat);
+    nose.position.y = 2.3;
+    nose.rotation.y = Math.PI / 4;
+    nose.castShadow = true;
+    rocket.add(nose);
+
+    // Engine block under the body
+    const engine = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 0.7), darkMat);
+    engine.position.y = 0.32;
+    engine.castShadow = true;
+    rocket.add(engine);
+
+    // Four grey fins, one per diagonal
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.42), grayMat);
+      fin.position.set(Math.cos(a) * 0.6, 0.55, Math.sin(a) * 0.6);
+      fin.rotation.y = -a;
+      fin.castShadow = true;
+      rocket.add(fin);
+    }
+
+    // Portholes — yellow ring + blue glass, front AND back so the spin shows both
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0xfdd835,
+      emissive: 0xf9a825,
+      emissiveIntensity: 0.3,
+      roughness: 0.35,
+      metalness: 0.4,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x4fc3f7,
+      emissive: 0x0288d1,
+      emissiveIntensity: 0.4,
+      roughness: 0.15,
+    });
+    for (const dir of [1, -1]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 8, 20), ringMat);
+      ring.position.set(0, 1.37, dir * 0.49);
+      rocket.add(ring);
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 18), glassMat);
+      glass.rotation.x = Math.PI / 2;
+      glass.position.set(0, 1.37, dir * 0.49);
+      rocket.add(glass);
+    }
+
+    // Flame — flickering orange cone pointing down (animated in updateRocketStatue)
+    const flameMat = new THREE.MeshStandardMaterial({
+      color: 0xff7043,
+      emissive: 0xff5722,
+      emissiveIntensity: 1.4,
+      roughness: 0.4,
+    });
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.6, 8), flameMat);
+    flame.rotation.x = Math.PI; // point downward
+    flame.position.y = -0.15;
+    rocket.add(flame);
+    this.rocketFlameMesh = flame;
+
+    // Warm glow sprite at the flame (additive, pixel-soft)
+    const glowTex = this.pixelGlowTexture();
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTex,
+        color: 0xffb74d,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    glow.scale.set(1.1, 1.1, 1);
+    glow.position.y = -0.25;
+    rocket.add(glow);
+
+    g.add(rocket);
+    this.rocketFloatMesh = rocket;
+
+    // ---- Orbiting pixel stars: the "starry sky" of the reference art ----
+    const starTex = this.pixelStarTexture();
+    for (let i = 0; i < 6; i++) {
+      const star = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: starTex,
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.8,
+          depthWrite: false,
+        })
+      );
+      const s = 0.16 + (i % 3) * 0.06;
+      star.scale.set(s, s, 1);
+      star.userData = {
+        orbitRadius: 1.25 + (i % 3) * 0.22,
+        orbitHeight: 1.6 + (i % 4) * 0.75,
+        orbitSpeed: 0.35 + (i % 3) * 0.18,
+        orbitPhase: (i / 6) * Math.PI * 2,
+      };
+      this.rocketGlowSprites.push(star);
+      g.add(star);
+    }
+
+    // ---- Generous click area (same pattern as the multiplayer machine) ----
+    const hitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 5, 2.6),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hitbox.position.y = 2.2;
+    g.add(hitbox);
+
+    g.userData = { type: "astro_rocket" };
+    g.traverse((o) => {
+      o.userData = { type: "astro_rocket" };
+    });
+
+    this.rocketStatueGroup = g;
+    this.parkGroup.add(g);
+  }
+
+  /** Chunky white pixel-star sprite texture (reference-art stars). */
+  private pixelStarTexture(): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = c.height = 32;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, 32, 32);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(13, 5, 6, 22); // vertical arm
+    ctx.fillRect(5, 13, 22, 6); // horizontal arm
+    ctx.fillRect(9, 9, 5, 5); // diagonal pixels
+    ctx.fillRect(18, 9, 5, 5);
+    ctx.fillRect(9, 18, 5, 5);
+    ctx.fillRect(18, 18, 5, 5);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    return tex;
+  }
+
+  /** Soft radial glow sprite texture (flame halo). */
+  private pixelGlowTexture(): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const ctx = c.getContext("2d")!;
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, "rgba(255,255,255,0.9)");
+    grad.addColorStop(0.5, "rgba(255,255,255,0.35)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }
+
+  /** Bob, spin and flicker for the Astro Rocket statue (called each frame). */
+  private updateRocketStatue(delta: number) {
+    this.rocketBobT += delta;
+    const t = this.rocketBobT;
+    if (this.rocketFloatMesh) {
+      this.rocketFloatMesh.position.y = 1.9 + Math.sin(t * 1.5) * 0.12;
+      this.rocketFloatMesh.rotation.y += delta * 0.35;
+    }
+    if (this.rocketFlameMesh) {
+      const f = 1 + Math.sin(t * 16) * 0.18;
+      this.rocketFlameMesh.scale.set(1, f, 1);
+    }
+    for (let i = 0; i < this.rocketGlowSprites.length; i++) {
+      const s = this.rocketGlowSprites[i];
+      const u = s.userData as {
+        orbitRadius: number;
+        orbitHeight: number;
+        orbitSpeed: number;
+        orbitPhase: number;
+      };
+      const a = t * u.orbitSpeed + u.orbitPhase;
+      s.position.set(
+        Math.cos(a) * u.orbitRadius,
+        u.orbitHeight + Math.sin(t * 2 + i) * 0.1,
+        Math.sin(a) * u.orbitRadius
+      );
+      (s.material as THREE.SpriteMaterial).opacity = 0.55 + Math.sin(t * 3 + i * 1.3) * 0.35;
+    }
+  }
+
   /** Cedar plank texture used on the dog house walls. */
   private cedarPlankTexture(base: string, dark: string): THREE.CanvasTexture {
     const c = document.createElement("canvas");
@@ -1156,6 +1464,45 @@ export class ParkScene {
     const doorLower = new THREE.Mesh(doorLowerGeom, doorMat);
     doorLower.position.set(0, 0.4, 1.41);
     house.add(doorLower);
+
+    // The little wooden door itself: an arched panel hinged on the left with
+    // a brass knob and two crossbars. It swings inward when Happy pushes it.
+    const hinge = new THREE.Group();
+    hinge.position.set(-0.52, 0, 1.44);
+    const doorShape = new THREE.Shape();
+    doorShape.moveTo(0, 0);
+    doorShape.lineTo(0, 0.8);
+    doorShape.absarc(0.52, 0.8, 0.52, Math.PI, 0, true);
+    doorShape.lineTo(1.04, 0);
+    doorShape.lineTo(0, 0);
+    const doorPanel = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(doorShape, { depth: 0.07, bevelEnabled: false }),
+      new THREE.MeshStandardMaterial({
+        map: this.cedarPlankTexture("#8a4b24", "rgba(50,22,8,0.4)"),
+        roughness: 0.75,
+      })
+    );
+    doorPanel.castShadow = true;
+    hinge.add(doorPanel);
+
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x5c2e14, roughness: 0.8 });
+    [0.26, 0.76].forEach((y, i) => {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(i === 0 ? 0.94 : 0.82, 0.09, 0.03), trimMat);
+      plank.position.set(0.52, y, 0.09);
+      hinge.add(plank);
+    });
+
+    const knobMat = new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.8, roughness: 0.25 });
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), knobMat);
+    knob.position.set(0.92, 0.62, 0.13);
+    hinge.add(knob);
+    const knobPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 12), knobMat);
+    knobPlate.rotation.x = Math.PI / 2;
+    knobPlate.position.set(0.92, 0.62, 0.1);
+    hinge.add(knobPlate);
+
+    this.dogHouseDoorHinge = hinge;
+    house.add(hinge);
 
     // Roof (red gable roof)
     const roofGeom = new THREE.ConeGeometry(2.2, 1.2, 4);
@@ -2611,6 +2958,87 @@ export class ParkScene {
     return tree;
   }
 
+  /**
+   * The horizon treeline: a painted ring of pine & broadleaf silhouettes on
+   * one open cylinder around the park. It sits behind the fence and the 3D
+   * border trees, so the horizon reads as a green forest from every angle,
+   * in every direction, for a single draw call.
+   */
+  private buildHorizonTreeline() {
+    const W = 2048;
+    const H = 512;
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext("2d")!;
+
+    // Deterministic pseudo-random: the forest looks the same on every load.
+    const rand = (i: number, salt: number) => {
+      const v = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+
+    const pine = (x: number, h: number, w: number) => {
+      const baseY = H;
+      ctx.fillRect(x - w * 0.045, baseY - h * 0.32, w * 0.09, h * 0.32);
+      for (let k = 0; k < 3; k++) {
+        const t = k / 3;
+        const layerBottom = baseY - h * (0.1 + t * 0.6);
+        const layerTop = layerBottom - h * 0.45;
+        const halfW = (w / 2) * (1 - t * 0.52);
+        ctx.beginPath();
+        ctx.moveTo(x, layerTop);
+        ctx.lineTo(x - halfW, layerBottom);
+        ctx.lineTo(x + halfW, layerBottom);
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+
+    const broadleaf = (x: number, h: number, w: number) => {
+      const baseY = H;
+      ctx.fillRect(x - w * 0.04, baseY - h * 0.4, w * 0.08, h * 0.4);
+      const cy = baseY - h * 0.62;
+      ctx.beginPath();
+      ctx.arc(x, cy, w * 0.3, 0, Math.PI * 2);
+      ctx.arc(x - w * 0.2, cy + h * 0.14, w * 0.22, 0, Math.PI * 2);
+      ctx.arc(x + w * 0.2, cy + h * 0.12, w * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    // Far hazy row → near forest wall.
+    const rows = [
+      { color: "#93c4a0", count: 70, hMin: 150, hMax: 220, wMin: 42, wMax: 74 },
+      { color: "#71ab80", count: 56, hMin: 195, hMax: 275, wMin: 58, wMax: 96 },
+      { color: "#508f62", count: 44, hMin: 245, hMax: 345, wMin: 74, wMax: 126 },
+    ];
+    rows.forEach((row, r) => {
+      ctx.fillStyle = row.color;
+      for (let i = 0; i < row.count; i++) {
+        const x = ((i + 0.35 + rand(i, r) * 0.3) / row.count) * W;
+        const h = row.hMin + rand(i, r + 10) * (row.hMax - row.hMin);
+        const w = row.wMin + rand(i, r + 20) * (row.wMax - row.wMin);
+        const draw = (i + r) % 3 === 0 ? broadleaf : pine;
+        // Draw wrapped copies so the seam where the cylinder closes is invisible.
+        for (const off of [-W, 0, W]) draw(x + off, h, w);
+      }
+    });
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const treeline = new THREE.Mesh(
+      new THREE.CylinderGeometry(38.5, 38.5, 16, 96, 1, true),
+      new THREE.MeshLambertMaterial({
+        map: tex,
+        transparent: true,
+        alphaTest: 0.25,
+        side: THREE.BackSide,
+      })
+    );
+    treeline.position.y = 8;
+    this.parkGroup.add(treeline);
+  }
+
   private buildFlora() {
     // ---- Park trees: pure scenery (NOT interactive) ----
     // Trees used to be choppable with an axe, which let a stray tap in the
@@ -2695,6 +3123,10 @@ export class ParkScene {
     });
     // Parented to the park so the forest wall hides when you go indoors
     this.parkGroup.add(this.forestBorderGroup);
+
+    // Painted tree silhouettes wrapped around the horizon so the skyline
+    // always reads as forest from every camera angle (a single draw call).
+    this.buildHorizonTreeline();
 
     // Flowering bushes
     const bushMat = new THREE.MeshStandardMaterial({ color: 0x4caf50 });
@@ -4087,13 +4519,26 @@ export class ParkScene {
       post.position.set(2.75, 0.9 + i * 0.55, 3.5 - i * 1.05);
       this.stairsGroup.add(post);
     }
-    // Dark opening at the top of the stairs (mystery above!)
-    const darkOpening = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.8, 1.4),
-      new THREE.MeshBasicMaterial({ color: 0x000000 })
+    // Landing platform at the top of the stairs: solid wood so Happy lands
+    // on something instead of thin air in front of the black door.
+    const landing = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 1.3), stepMat);
+    landing.position.set(3.55, 2.65, -0.85);
+    landing.castShadow = true;
+    landing.receiveShadow = true;
+    this.stairsGroup.add(landing);
+
+    // Black doorway at the top of the stairs (the old "mystery opening", but
+    // walkable): mat on the landing + black panel standing where the opening
+    // was. Walking through it fires onDoorWalkedThrough("upstairs").
+    this.makeBlackDoorway(
+      "upstairs",
+      "upstairs bedroom",
+      this.hallwayGroup,
+      new THREE.Vector3(3.55, 2.82, -0.6),
+      new THREE.Vector3(3.55, 3.95, -1.75),
+      0,
+      new THREE.Vector3(0, 0, 1)
     );
-    darkOpening.position.set(3.55, 3.35, -0.85);
-    this.stairsGroup.add(darkOpening);
     this.stairsGroup.userData = { type: "stairs" };
     this.stairsGroup.traverse((c) => {
       c.userData = { type: "stairs" };
@@ -6391,31 +6836,10 @@ export class ParkScene {
     this.buildAirport();
 
     // ---- Shared sign-maker: rounded canvas plate with emoji + text ----
-    const makeSignPlane = (w: number, signText: string, signBg: string, signFg: string) => {
-      const signCanvas = document.createElement("canvas");
-      signCanvas.width = 512;
-      signCanvas.height = 128;
-      const ctx = signCanvas.getContext("2d")!;
-      ctx.fillStyle = signBg;
-      ctx.beginPath();
-      ctx.roundRect(6, 6, 500, 116, 22);
-      ctx.fill();
-      ctx.fillStyle = signFg;
-      // Auto-fit the text so long signs (e.g. 🛒 SUPERMARKET) never clip
-      let size = 64;
-      ctx.font = `bold ${size}px sans-serif`;
-      const measured = ctx.measureText(signText).width;
-      if (measured > 470) {
-        size = Math.max(30, Math.floor((64 * 470) / measured));
-        ctx.font = `bold ${size}px sans-serif`;
-      }
-      ctx.textAlign = "center";
-      ctx.fillText(signText, 256, 86);
-      return new THREE.Mesh(
-        new THREE.PlaneGeometry(w, w * (128 / 512)),
-        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(signCanvas) })
-      );
-    };
+    // Signs are solid slabs (see civicSign) so they read as real objects
+    // from every angle instead of vanishing when seen from behind.
+    const makeSignPlane = (w: number, signText: string, signBg: string, signFg: string) =>
+      this.civicSign(signText, signBg, signFg, w);
 
     // ---- SUPERMARKET: modern glass-front market hall with a curved canopy ----
     {
@@ -7287,25 +7711,9 @@ export class ParkScene {
         store.add(wFrame);
       });
 
-      // Signs: above the doors (west) + facing the road-approach (south)
-      const makeSign = (signText: string) => {
-        const c = document.createElement("canvas");
-        c.width = 512;
-        c.height = 128;
-        const ctx = c.getContext("2d")!;
-        ctx.fillStyle = "#db2777";
-        ctx.beginPath();
-        ctx.roundRect(6, 6, 500, 116, 22);
-        ctx.fill();
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 58px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(signText, 256, 84);
-        return new THREE.Mesh(
-          new THREE.PlaneGeometry(3.6, 0.9),
-          new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })
-        );
-      };
+      // Signs: above the doors (west) + facing the road-approach (south).
+      // Solid slabs via civicSign so they never vanish from behind.
+      const makeSign = (signText: string) => this.civicSign(signText, "#db2777", "#ffffff", 3.6);
       const signW = makeSign("🎂 CAKE STORE");
       signW.position.set(-sw / 2 - 0.06, sh - 0.55, 0);
       signW.rotation.y = -Math.PI / 2;
@@ -7637,6 +8045,9 @@ export class ParkScene {
     this.addBench(this.cityGroup, 22, -36.1, Math.PI, "city");
     this.addBench(this.cityGroup, 34, -36.1, Math.PI, "city");
 
+    // The big green park in the empty quadrant behind the shops
+    this.buildBiscuitBottomPark();
+
     // Street sign at the junction, properly mounted on a post beside the
     // sidewalk (it used to float in the middle of the road).
     const signPost = new THREE.Mesh(
@@ -7648,6 +8059,817 @@ export class ParkScene {
     const sign = this.civicSign("🛍️ BOUTIQUE ROW", "#7c3aed", "#ffffff", 2.8);
     sign.position.set(7.2, 2.75, -35.83);
     this.cityGroup.add(sign);
+  }
+
+
+  // ---------------------------------------------------------------------------
+  // Biscuit Bottom Park — the big green park in the empty north-east quadrant
+  // (east of the supermarket / cake store, south of the boutique row).
+  // Fountain with flowing water, ducks, picnics, pond, playground, gazebo,
+  // kiosk, flower beds and games. All wired to the App callbacks.
+  // ---------------------------------------------------------------------------
+  private buildBiscuitBottomPark() {
+    const city = new THREE.Group();
+    city.name = "biscuitBottomPark";
+    // Park centre ≈ (30, -16): the empty quadrant east of the supermarket
+    // (13.5,-10) & cake store (11.5,-30), north of the clothing (30,-32)
+    // and tool (39,-32) stores.
+    const px = 30;
+    const pz = -16;
+
+    // ---- Lawn ----------------------------------------------------------------
+    const lawnCanvas = document.createElement("canvas");
+    lawnCanvas.width = 256;
+    lawnCanvas.height = 256;
+    const lc = lawnCanvas.getContext("2d")!;
+    lc.fillStyle = "#5fa24a";
+    lc.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      lc.fillStyle = Math.random() > 0.5 ? "#569243" : "#6bb054";
+      lc.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    }
+    const lawnTex = new THREE.CanvasTexture(lawnCanvas);
+    lawnTex.wrapS = THREE.RepeatWrapping;
+    lawnTex.wrapT = THREE.RepeatWrapping;
+    lawnTex.repeat.set(6, 6);
+    const lawn = new THREE.Mesh(
+      new THREE.CircleGeometry(12.5, 40),
+      new THREE.MeshStandardMaterial({ map: lawnTex, roughness: 0.95 })
+    );
+    lawn.geometry.rotateX(-Math.PI / 2);
+    lawn.position.set(px, 0.04, pz);
+    lawn.receiveShadow = true;
+    lawn.userData = { type: "park_lawn" };
+    city.add(lawn);
+
+    // ---- Winding sand path ring + spur to the road ---------------------------
+    const pathMat = new THREE.MeshStandardMaterial({ color: 0xd9c49a, roughness: 0.95 });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 7.2, 48), pathMat);
+    ring.geometry.rotateX(-Math.PI / 2);
+    ring.position.set(px, 0.06, pz);
+    ring.receiveShadow = true;
+    ring.userData = { type: "park_path" };
+    city.add(ring);
+    const spur = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 12), pathMat);
+    spur.geometry.rotateX(-Math.PI / 2);
+    spur.position.set(px - 9.5, 0.06, pz + 2.2);
+    spur.rotation.y = Math.PI / 2.6;
+    spur.userData = { type: "park_path" };
+    city.add(spur);
+
+    // ---- Fountain (centre) with flowing water --------------------------------
+    const fountain = new THREE.Group();
+    // Two-tier stone basin
+    const basinGeom = new THREE.CylinderGeometry(3.1, 3.4, 0.62, 28);
+    const basin = new THREE.Mesh(basinGeom, new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.6 }));
+    basin.position.y = 0.31;
+    basin.castShadow = true;
+    basin.receiveShadow = true;
+    fountain.add(basin);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(3.1, 0.16, 10, 28),
+      new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.55 })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.62;
+    fountain.add(rim);
+    // Water surface in the basin — animated in the render loop
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      roughness: 0.08,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.85,
+    });
+    this.fountainWaterMat = waterMat;
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(2.95, 2.95, 0.1, 28), waterMat);
+    water.position.y = 0.58;
+    water.userData = { type: "fountain" };
+    fountain.add(water);
+    this.fountainPondMesh = water;
+    // Central pedestal + upper bowl
+    const column = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.45, 1.5, 14),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5 })
+    );
+    column.position.y = 1.1;
+    column.castShadow = true;
+    fountain.add(column);
+    const upperBowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.05, 0.75, 0.32, 20),
+      new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.55 })
+    );
+    upperBowl.position.y = 1.95;
+    upperBowl.castShadow = true;
+    fountain.add(upperBowl);
+    const upperWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 0.95, 0.07, 20),
+      waterMat
+    );
+    upperWater.position.y = 2.1;
+    fountain.add(upperWater);
+
+    // Real flowing water: central jet + 6 arcs falling into the basin.
+    const jetMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.75,
+      roughness: 0.1,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.25,
+    });
+    // Central jet — a tall tapered cone that pulses
+    const centreJet = new THREE.Mesh(new THREE.ConeGeometry(0.16, 2.1, 10), jetMat);
+    centreJet.position.y = 3.2;
+    centreJet.userData = { type: "fountain" };
+    fountain.add(centreJet);
+    this.fountainJets.push({
+      mesh: centreJet, phase: 0, speed: 1.6, baseY: 3.2, baseX: 0, baseZ: 0, arc: 0, dirX: 0, dirZ: 0,
+    });
+    // Six arcing side jets: each jet is a chain of droplets along a parabola
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const dirX = Math.cos(ang);
+      const dirZ = Math.sin(ang);
+      for (let d = 0; d < 7; d++) {
+        const t = d / 6;
+        const r = 0.35 + t * 2.2; // outward
+        const y = 2.15 + Math.sin(t * Math.PI) * 0.75 - t * 1.35; // parabola-ish arc into basin
+        const drop = new THREE.Mesh(new THREE.SphereGeometry(0.09 - t * 0.03, 8, 8), jetMat);
+        drop.position.set(dirX * r, y, dirZ * r);
+        drop.userData = { type: "fountain", arcT0: t, dirX, dirZ, arcPhase: i * 0.13 };
+        fountain.add(drop);
+        this.fountainDroplets.push(drop);
+      }
+      // Visible continuous jet tube along the arc
+      const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 1, 8), jetMat);
+      fountain.add(jet);
+      this.fountainJets.push({
+        mesh: jet, phase: i * 0.6, speed: 1.6,
+        baseX: dirX, baseZ: dirZ, arc: 1, dirX, dirZ,
+        baseY: 0,
+      });
+    }
+    fountain.position.set(px, 0, pz);
+    fountain.traverse((c) => {
+      if (!c.userData.type) c.userData = { type: "fountain" };
+    });
+    city.add(fountain);
+
+    // ---- Pond with ducks (east side) ------------------------------------------
+    const pond = new THREE.Group();
+    const pondBed = new THREE.Mesh(
+      new THREE.CircleGeometry(3.6, 26),
+      new THREE.MeshStandardMaterial({ color: 0x0c4a6e, roughness: 0.9 })
+    );
+    pondBed.geometry.rotateX(-Math.PI / 2);
+    pondBed.position.y = 0.03;
+    pond.add(pondBed);
+    const pondWater = new THREE.Mesh(
+      new THREE.CircleGeometry(3.45, 26),
+      new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.8,
+      })
+    );
+    pondWater.geometry.rotateX(-Math.PI / 2);
+    pondWater.position.y = 0.09;
+    pondWater.userData = { type: "pond" };
+    pond.add(pondWater);
+    // Stone ring around the pond
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const stone = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28 + Math.random() * 0.12, 8, 7),
+        new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.9 })
+      );
+      stone.position.set(Math.cos(a) * 3.6, 0.12, Math.sin(a) * 3.6);
+      stone.scale.y = 0.6;
+      pond.add(stone);
+    }
+    // Reed tufts
+    for (let i = 0; i < 5; i++) {
+      const a = 1 + i * 0.5;
+      const reed = new THREE.Mesh(
+        new THREE.ConeGeometry(0.06, 1.1, 6),
+        new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.9 })
+      );
+      reed.position.set(Math.cos(a) * 3.1, 0.55, Math.sin(a) * 3.1);
+      pond.add(reed);
+    }
+    pond.position.set(px + 7.5, 0, pz - 5.5);
+    pond.traverse((c) => { if (!c.userData.type) c.userData = { type: "pond" }; });
+    city.add(pond);
+
+    // Ducks: body + head + beak; they paddle in the pond and quack when poked.
+    const makeDuck = (bodyColor: number): THREE.Group => {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.7 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), mat);
+      body.scale.set(1.25, 0.85, 1);
+      body.position.y = 0.16;
+      body.castShadow = true;
+      g.add(body);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 8), mat);
+      tail.position.set(-0.3, 0.22, 0);
+      tail.rotation.z = Math.PI / 2.6;
+      g.add(tail);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), mat);
+      head.position.set(0.28, 0.42, 0);
+      head.castShadow = true;
+      g.add(head);
+      const beak = new THREE.Mesh(
+        new THREE.ConeGeometry(0.07, 0.18, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 })
+      );
+      beak.position.set(0.46, 0.4, 0);
+      beak.rotation.z = -Math.PI / 2;
+      g.add(beak);
+      for (const sx of [-1, 1]) {
+        const eye = new THREE.Mesh(
+          new THREE.SphereGeometry(0.028, 6, 6),
+          new THREE.MeshStandardMaterial({ color: 0x18181b })
+        );
+        eye.position.set(0.36, 0.47, sx * 0.09);
+        g.add(eye);
+      }
+      return g;
+    };
+    const duckSpecs: [number, number][] = [
+      [0xfde68a, 0.7], [0xffffff, 1.4], [0xf59e0b, 2.1], [0xfde68a, 3.4], [0xffffff, 4.6], [0xfde68a, 5.5],
+    ];
+    duckSpecs.forEach(([color, phase], i) => {
+      const duck = makeDuck(color);
+      const base = new THREE.Vector3(
+        pond.position.x + Math.cos(phase) * 1.9,
+        0.02,
+        pond.position.z + Math.sin(phase) * 1.9
+      );
+      duck.position.copy(base);
+      duck.userData = { type: "duck", index: i };
+      duck.traverse((c) => { if (!c.userData.type) c.userData = { type: "duck", index: i }; });
+      city.add(duck);
+      this.parkDucks.push({
+        group: duck, base, phase, speed: 0.25 + (i % 3) * 0.08, wanderRadius: 1.4 + (i % 3) * 0.5, quackCd: 0,
+      });
+    });
+
+    // ---- Picnic blankets (west + south-west of fountain) ----------------------
+    const makePicnic = (x: number, z: number, rot: number): THREE.Group => {
+      const g = new THREE.Group();
+      // Checkered blanket
+      const canvas = document.createElement("canvas");
+      canvas.width = 128;
+      canvas.height = 128;
+      const pc = canvas.getContext("2d")!;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          pc.fillStyle = (r + c) % 2 === 0 ? "#ef4444" : "#fef2f2";
+          pc.fillRect(c * 16, r * 16, 16, 16);
+        }
+      }
+      const blanket = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.05, 2.2),
+        new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(canvas), roughness: 0.95 })
+      );
+      blanket.position.y = 0.05;
+      blanket.receiveShadow = true;
+      g.add(blanket);
+      // Basket
+      const basket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.35, 0.4),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 })
+      );
+      basket.position.set(-0.55, 0.25, 0.3);
+      basket.castShadow = true;
+      g.add(basket);
+      const handle = new THREE.Mesh(
+        new THREE.TorusGeometry(0.22, 0.035, 8, 14, Math.PI),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
+      );
+      handle.position.set(-0.55, 0.42, 0.3);
+      g.add(handle);
+      // Food: sandwich, apple, juice, cake slice
+      const sandwich = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.1, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.8 })
+      );
+      sandwich.position.set(0.35, 0.12, -0.3);
+      sandwich.rotation.y = 0.5;
+      g.add(sandwich);
+      const apple = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 })
+      );
+      apple.position.set(0.6, 0.16, 0.15);
+      apple.castShadow = true;
+      g.add(apple);
+      const juice = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.07, 0.07, 0.24, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 })
+      );
+      juice.position.set(0.1, 0.17, 0.55);
+      g.add(juice);
+      const plate = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.22, 0.03, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
+      );
+      plate.position.set(-0.05, 0.09, -0.55);
+      g.add(plate);
+      const cakeSlice = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12, 1, false, 0, Math.PI / 3),
+        new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.6 })
+      );
+      cakeSlice.position.set(-0.05, 0.17, -0.55);
+      g.add(cakeSlice);
+      g.position.set(x, 0, z);
+      g.rotation.y = rot;
+      g.traverse((c) => { if (!c.userData.type) c.userData = { type: "picnic" }; });
+      city.add(g);
+      this.parkPicnics.push(g);
+      return g;
+    };
+    makePicnic(px - 6.5, pz + 4.5, 0.4);
+    makePicnic(px - 9, pz - 3, -0.7);
+    makePicnic(px - 3, pz + 8.5, 1.2);
+
+    // ---- Playground (south-east): swing set + seesaw + sandbox ---------------
+    const play = new THREE.Group();
+    // Swing frame
+    const barMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    for (const sx of [-1.1, 1.1]) {
+      for (const sz of [-0.7, 0.7]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.3, 8), barMat);
+        leg.position.set(sx, 1.15, sz);
+        leg.rotation.z = sx > 0 ? -0.18 : 0.18;
+        leg.rotation.x = sz > 0 ? 0.18 : -0.18;
+        leg.castShadow = true;
+        play.add(leg);
+      }
+    }
+    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6, 8), barMat);
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.y = 2.25;
+    play.add(topBar);
+    // Two swings (animated)
+    for (let s = 0; s < 2; s++) {
+      const swing = new THREE.Group();
+      swing.position.set(s === 0 ? -0.55 : 0.55, 2.25, 0);
+      for (const rx of [-0.18, 0.18]) {
+        const rope = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.02, 0.02, 1.9, 6),
+          new THREE.MeshStandardMaterial({ color: 0x78716c })
+        );
+        rope.position.set(rx, -0.95, 0);
+        swing.add(rope);
+      }
+      const seat = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.05, 0.22),
+        new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 })
+      );
+      seat.position.y = -1.9;
+      swing.add(seat);
+      play.add(swing);
+      this.parkGameProps.push(swing);
+      swing.userData = { type: "playground", swingIndex: s };
+      swing.traverse((c) => { if (!c.userData.type) c.userData = { type: "playground", swingIndex: s }; });
+    }
+    // Seesaw
+    const seesaw = new THREE.Group();
+    const fulcrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.28, 0.5, 4),
+      new THREE.MeshStandardMaterial({ color: 0x64748b })
+    );
+    fulcrum.position.y = 0.25;
+    seesaw.add(fulcrum);
+    const plank = new THREE.Group();
+    const plankMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 0.09, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.5 })
+    );
+    plank.add(plankMesh);
+    for (const sx of [-1.35, 1.35]) {
+      const grip = new THREE.Mesh(
+        new THREE.TorusGeometry(0.12, 0.03, 8, 12),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b })
+      );
+      grip.position.set(sx, 0.16, 0);
+      grip.rotation.y = Math.PI / 2;
+      plank.add(grip);
+    }
+    plank.position.y = 0.55;
+    seesaw.add(plank);
+    seesaw.position.set(4.2, 0, 1.2);
+    seesaw.rotation.y = 0.5;
+    seesaw.userData = { type: "playground", seesawPlank: plank };
+    seesaw.traverse((c) => { if (!c.userData.type) c.userData = { type: "playground", seesawPlank: plank }; });
+    play.add(seesaw);
+    this.parkGameProps.push(seesaw);
+    // Sandbox with castle bucket + spade
+    const sand = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.7, 1.8, 0.22, 20),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.95 })
+    );
+    sand.position.set(-3.6, 0.11, 2.6);
+    sand.receiveShadow = true;
+    play.add(sand);
+    const sandRim = new THREE.Mesh(
+      new THREE.TorusGeometry(1.75, 0.14, 8, 20),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 })
+    );
+    sandRim.rotation.x = Math.PI / 2;
+    sandRim.position.set(-3.6, 0.2, 2.6);
+    play.add(sandRim);
+    const bucket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.14, 0.26, 10, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, side: THREE.DoubleSide })
+    );
+    bucket.position.set(-3.3, 0.35, 2.3);
+    bucket.castShadow = true;
+    play.add(bucket);
+    play.position.set(px + 6.5, 0, pz + 7.5);
+    play.traverse((c) => { if (!c.userData.type) c.userData = { type: "playground" }; });
+    city.add(play);
+
+    // ---- Gazebo (north-west of fountain) — a quiet rest spot -----------------
+    const gazebo = new THREE.Group();
+    const deck = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.5, 2.6, 0.25, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.7 })
+    );
+    deck.position.y = 0.12;
+    deck.receiveShadow = true;
+    gazebo.add(deck);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.09, 2.5, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.6 })
+      );
+      post.position.set(Math.cos(a) * 2.2, 1.5, Math.sin(a) * 2.2);
+      post.castShadow = true;
+      gazebo.add(post);
+    }
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(3.0, 1.5, 8),
+      new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.6 })
+    );
+    roof.position.y = 3.5;
+    roof.castShadow = true;
+    gazebo.add(roof);
+    const finial = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.4 })
+    );
+    finial.position.y = 4.3;
+    gazebo.add(finial);
+    // Little bench ring inside
+    const seatRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.9, 0.18, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.8 })
+    );
+    seatRing.rotation.x = Math.PI / 2;
+    seatRing.position.y = 0.62;
+    gazebo.add(seatRing);
+    gazebo.position.set(px - 8, 0, pz - 8);
+    gazebo.traverse((c) => { if (!c.userData.type) c.userData = { type: "gazebo" }; });
+    city.add(gazebo);
+
+    // ---- Kiosk with lemonade (path edge, south) -------------------------------
+    const kiosk = new THREE.Group();
+    const kioskBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 1.5, 1.3),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.6 })
+    );
+    kioskBody.position.y = 0.75;
+    kioskBody.castShadow = true;
+    kiosk.add(kioskBody);
+    const kioskRoof = new THREE.Mesh(
+      new THREE.ConeGeometry(1.5, 0.8, 4),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 })
+    );
+    kioskRoof.position.y = 1.9;
+    kioskRoof.rotation.y = Math.PI / 4;
+    kiosk.add(kioskRoof);
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(1.8, 0.08, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
+    );
+    counter.position.set(0, 1.05, 0.8);
+    kiosk.add(counter);
+    // Lemonade cups
+    for (let i = 0; i < 3; i++) {
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.06, 0.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.4 })
+      );
+      cup.position.set(-0.4 + i * 0.4, 1.19, 0.8);
+      kiosk.add(cup);
+    }
+    const kioskSign = this.civicSign("🍋 LEMONADE", "#ca8a04", "#ffffff", 1.9);
+    kioskSign.position.set(0, 2.55, 0.2);
+    kiosk.add(kioskSign);
+    kiosk.position.set(px + 1.5, 0, pz + 10.6);
+    kiosk.rotation.y = Math.PI;
+    kiosk.traverse((c) => { if (!c.userData.type) c.userData = { type: "kiosk" }; });
+    city.add(kiosk);
+
+    // ---- Flower beds + trees around the rim -----------------------------------
+    // Keep decor off the features: gazebo, pond, playground, kiosk, picnics.
+    const parkObstacles: [number, number, number][] = [
+      [px - 8, pz - 8, 3.6],       // gazebo
+      [px + 7.5, pz - 5.5, 4.4],   // pond
+      [px + 6.5, pz + 7.5, 4.8],   // playground
+      [px + 1.5, pz + 10.6, 2.6],  // kiosk
+      [px - 6.5, pz + 4.5, 2.2],   // picnic 1
+      [px - 9, pz - 3, 2.2],       // picnic 2
+      [px - 3, pz + 8.5, 2.2],     // picnic 3
+    ];
+    const hitsObstacle = (x: number, z: number, pad: number) =>
+      parkObstacles.some(([ox, oz, orad]) => Math.hypot(x - ox, z - oz) < orad + pad);
+    const flowerColors = [0xf472b6, 0xfacc15, 0xef4444, 0xa78bfa, 0xfb923c];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.3;
+      const r = 11.2;
+      const bx = px + Math.cos(a) * r;
+      const bz = pz + Math.sin(a) * r;
+      if (hitsObstacle(bx, bz, 0.9)) continue;
+      const bed = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.0, 1.1, 0.24, 12),
+        new THREE.MeshStandardMaterial({ color: 0x7c4a24, roughness: 0.9 })
+      );
+      bed.position.set(bx, 0.12, bz);
+      city.add(bed);
+      for (let f = 0; f < 6; f++) {
+        const fa = (f / 6) * Math.PI * 2;
+        const flower = new THREE.Mesh(
+          new THREE.SphereGeometry(0.13, 8, 7),
+          new THREE.MeshStandardMaterial({
+            color: flowerColors[(i + f) % flowerColors.length],
+            roughness: 0.6,
+          })
+        );
+        flower.position.set(bx + Math.cos(fa) * 0.5, 0.32, bz + Math.sin(fa) * 0.5);
+        city.add(flower);
+      }
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + 0.9;
+      const r = 11.9;
+      const tx = px + Math.cos(a) * r;
+      const tz = pz + Math.sin(a) * r;
+      if (Math.abs(tx - px) < 4 && tz > pz + 9) continue; // leave the kiosk approach clear
+      if (hitsObstacle(tx, tz, 1.2)) continue;
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.24, 1.6, 8),
+        new THREE.MeshStandardMaterial({ color: 0x7c4a24, roughness: 0.9 })
+      );
+      trunk.position.set(tx, 0.8, tz);
+      trunk.castShadow = true;
+      city.add(trunk);
+      const canopy = new THREE.Mesh(
+        new THREE.SphereGeometry(1.15, 10, 9),
+        new THREE.MeshStandardMaterial({ color: 0x3f7a2e, roughness: 0.85 })
+      );
+      canopy.position.set(tx, 2.2, tz);
+      canopy.scale.y = 1.15;
+      canopy.castShadow = true;
+      city.add(canopy);
+    }
+
+    // ---- Park benches along the ring ------------------------------------------
+    this.addBench(city, px - 9.6, pz + 1.2, Math.PI / 2, "city");
+    this.addBench(city, px + 9.8, pz + 2.5, -Math.PI / 2, "city");
+    this.addBench(city, px + 2, pz - 10.2, 0, "city");
+
+    // ---- Entrance sign ---------------------------------------------------------
+    const sign = this.civicSign("🌳 BISCUIT BOTTOM PARK", "#166534", "#ffffff", 4.6);
+    const signPost = new THREE.Group();
+    sign.position.set(0, 2.15, 0);
+    signPost.add(sign);
+    for (const sx of [-1.9, 1.9]) {
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 2.1, 8),
+        new THREE.MeshStandardMaterial({ color: 0x57534e })
+      );
+      pole.position.set(sx, 1.05, 0);
+      signPost.add(pole);
+    }
+    signPost.position.set(px - 2, 0, pz + 7.6);
+    signPost.rotation.y = Math.PI;
+    signPost.userData = { type: "park_sign" };
+    sign.traverse((c) => { if (!c.userData.type) c.userData = { type: "park_sign" }; });
+    city.add(signPost);
+    this.parkSignGroup = signPost;
+
+    this.biscuitParkGroup = city;
+    this.cityGroup.add(city);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Biscuit Bottom Park — per-frame life: duck paddling, fountain jets,
+  // swings & seesaw kicking.
+  // ---------------------------------------------------------------------------
+  private updateBiscuitBottomPark(delta: number, elapsed: number) {
+    // Fountain: pulsing central jet + shimmering water
+    for (const jet of this.fountainJets) {
+      if (jet.arc === 0) {
+        // Central jet breathes up and down
+        const pulse = 1 + Math.sin(elapsed * jet.speed * 2.2) * 0.12;
+        jet.mesh.scale.set(1, pulse, 1);
+        jet.mesh.position.y = jet.baseY * pulse;
+      } else {
+        // Arc jets: a tube stretched between the bowl rim and its landing
+        // point (quaternion aiming stays in the fountain's local space)
+        const sway = 1 + Math.sin(elapsed * jet.speed * 2 + jet.phase) * 0.08;
+        const start = new THREE.Vector3(jet.dirX * 0.3, 2.1, jet.dirZ * 0.3);
+        const end = new THREE.Vector3(jet.dirX * 2.7 * sway, 0.62, jet.dirZ * 2.7 * sway);
+        const dir = end.clone().sub(start);
+        const len = dir.length();
+        jet.mesh.position.copy(start).addScaledVector(dir, 0.5);
+        jet.mesh.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          dir.normalize()
+        );
+        jet.mesh.scale.set(1, len, 1);
+      }
+    }
+    // Droplets stream along their parabolas — a continuous flow of water
+    for (let i = 0; i < this.fountainDroplets.length; i++) {
+      const drop = this.fountainDroplets[i];
+      const meta = drop.userData as { arcT0: number; dirX: number; dirZ: number; arcPhase: number };
+      const t = (elapsed * 0.55 + meta.arcT0 + meta.arcPhase) % 1;
+      const r = 0.35 + t * 2.35;
+      const y = 2.15 + Math.sin(t * Math.PI) * 0.8 - t * 1.5;
+      drop.position.set(meta.dirX * r, y, meta.dirZ * r);
+      const s = 1 - t * 0.45;
+      drop.scale.setScalar(s);
+    }
+    // Water surface shimmer
+    if (this.fountainWaterMat) {
+      this.fountainWaterMat.opacity = 0.8 + Math.sin(elapsed * 1.8) * 0.07;
+    }
+    if (this.fountainPondMesh) {
+      this.fountainPondMesh.rotation.y = elapsed * 0.12;
+    }
+    // Ducks paddle in lazy circles and bob on the water
+    for (const duck of this.parkDucks) {
+      duck.quackCd = Math.max(0, duck.quackCd - delta);
+      const a = elapsed * duck.speed + duck.phase;
+      const x = duck.base.x + Math.cos(a) * duck.wanderRadius * 0.45;
+      const z = duck.base.z + Math.sin(a * 0.8) * duck.wanderRadius * 0.45;
+      duck.group.position.x = x;
+      duck.group.position.z = z;
+      // bob + occasional happy hop when poked
+      let hop = 0;
+      if (duck.quackCd > 1.4) {
+        const ht = (duck.quackCd - 1.4) / 0.6; // 0.6s hop window
+        hop = Math.sin(Math.min(1, ht) * Math.PI) * 0.45;
+      }
+      duck.group.position.y = duck.base.y + Math.sin(elapsed * 2.4 + duck.phase * 3) * 0.045 + hop;
+      // Face the direction of travel
+      duck.group.rotation.y = Math.atan2(
+        -Math.sin(a * 0.8) * duck.wanderRadius * 0.45 * 0.8,
+        -Math.cos(a) * duck.wanderRadius * 0.45
+      ) + Math.PI / 2;
+    }
+    // Swings sway gently; kicked ones swing hard and decay
+    for (const prop of this.parkGameProps) {
+      const meta = prop.userData as { swingIndex?: number; seesawPlank?: THREE.Group };
+      if (meta.swingIndex !== undefined) {
+        const kick = prop.userData.kickT ?? 0;
+        prop.userData.kickT = Math.max(0, kick - delta);
+        const amp = 0.1 + kick * 0.5;
+        prop.rotation.x = Math.sin(elapsed * (2 + kick * 3) + meta.swingIndex * 1.7) * amp;
+      } else if (meta.seesawPlank) {
+        const kick = prop.userData.kickT ?? 0;
+        prop.userData.kickT = Math.max(0, kick - delta);
+        meta.seesawPlank.rotation.z = Math.sin(elapsed * (2.2 + kick * 4)) * (0.06 + kick * 0.4);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Biscuit Bottom Park — tap interactions
+  // ---------------------------------------------------------------------------
+
+  /**
+   * The closest Biscuit Bottom Park mesh that carries an interaction type
+   * (benches, ducks, fountains, activities…). Plain lawn/path hits do NOT
+   * count — those are walk targets, not tap absorbers. Used by the city
+   * pointer branch so distant buildings never steal taps meant for the park.
+   */
+  private nearestTaggedParkHit(raycaster: THREE.Raycaster): THREE.Intersection | null {
+    if (!this.biscuitParkGroup) return null;
+    const hits = raycaster.intersectObject(this.biscuitParkGroup, true);
+    for (const hit of hits) {
+      let type = (hit.object.userData as { type?: string })?.type;
+      let node: THREE.Object3D | null = hit.object.parent;
+      while (!type && node && node !== this.biscuitParkGroup) {
+        type = (node.userData as { type?: string })?.type;
+        node = node.parent;
+      }
+      if (type && type !== "park_lawn" && type !== "park_path") return hit;
+    }
+    return null;
+  }
+
+  private handleParkTap(type: string, object: THREE.Object3D) {
+    switch (type) {
+      case "duck": {
+        const index = (object.userData as { index?: number }).index ?? 0;
+        const duck = this.parkDucks[index];
+        if (!duck) return;
+        duck.quackCd = 2.0; // triggers the hop in updateBiscuitBottomPark
+        sound.playBark("high");
+        const lines = ["Quack!", "Quack quack! 🦆", "*splash*", "Quack?!"];
+        const line = lines[index % lines.length];
+        this.sayAtDoor(
+          duck.group.position.clone(),
+          line
+        );
+        if (this.onParkDuckPoked) this.onParkDuckPoked(index);
+        return;
+      }
+      case "fountain": {
+        sound.playSelectDing();
+        const spot = new THREE.Vector3(this.PARK_CX, 0, this.PARK_CZ + 4.4);
+        this.walkTo(spot, () => {
+          this.dog.setAction("bark", 1.1);
+          this.spawnHeartParticles(this.dog.group.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+          if (this.onParkFountainTapped) this.onParkFountainTapped();
+        });
+        return;
+      }
+      case "picnic": {
+        sound.playCrunch();
+        const p = object.getWorldPosition(new THREE.Vector3());
+        const spot = new THREE.Vector3(p.x, 0, p.z + 1.6);
+        this.walkTo(spot, () => {
+          this.dog.setAction("eat", 2.6);
+          this.spawnHeartParticles(this.dog.group.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+          if (this.onParkPicnicTapped) this.onParkPicnicTapped();
+        });
+        return;
+      }
+      case "playground": {
+        sound.playToyBounce();
+        // Kick the swing/seesaw the tap landed on (find its prop root)
+        let propRoot: THREE.Object3D | null = object;
+        while (propRoot && !this.parkGameProps.includes(propRoot as THREE.Object3D)) {
+          propRoot = propRoot.parent;
+        }
+        if (propRoot) propRoot.userData.kickT = 2.2;
+        const spot = new THREE.Vector3(
+          this.PARK_CX + 4.6,
+          0,
+          this.PARK_CZ + 5.6
+        );
+        this.walkTo(spot, () => {
+          this.dog.setAction("spin", 1.6);
+          if (this.onParkPlaygroundTapped) this.onParkPlaygroundTapped();
+        });
+        return;
+      }
+      case "kiosk": {
+        sound.playSelectDing();
+        const spot = new THREE.Vector3(this.PARK_CX + 1.5, 0, this.PARK_CZ + 8.6);
+        this.walkTo(spot, () => {
+          this.dog.setAction("bark", 1.1);
+          this.spawnHeartParticles(this.dog.group.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+          if (this.onParkKioskTapped) this.onParkKioskTapped();
+        });
+        return;
+      }
+      case "gazebo": {
+        sound.playSoftWoof();
+        const spot = new THREE.Vector3(this.PARK_CX - 6.4, 0, this.PARK_CZ - 6.4);
+        this.walkTo(spot, () => {
+          this.dog.setAction("sit", 3.0);
+          this.spawnHeartParticles(this.dog.group.position.clone().add(new THREE.Vector3(0, 1.3, 0)));
+          if (this.onParkGazeboTapped) this.onParkGazeboTapped();
+        });
+        return;
+      }
+      case "park_sign": {
+        sound.playButtonTap();
+        this.sayAtDoor(
+          new THREE.Vector3(this.PARK_CX - 2, 0, this.PARK_CZ + 7.6),
+          "🌳 Welcome to Biscuit Bottom Park! Try the fountain, ducks, picnics & swings."
+        );
+        return;
+      }
+      case "pond": {
+        sound.playSelectDing();
+        const pondSpot = new THREE.Vector3(this.PARK_CX + 7.5, 0, this.PARK_CZ - 10.0);
+        this.walkTo(pondSpot, () => {
+          this.dog.setAction("bark", 1.1);
+          if (this.onParkPondTapped) this.onParkPondTapped();
+        });
+        return;
+      }
+      default:
+        return;
+    }
   }
 
   // ---------- BOUTIQUE ROW HOUSES ----------
@@ -10379,15 +11601,26 @@ export class ParkScene {
   // Library (interactive story books), plus working street lamps and benches.
 
   /** Rounded canvas sign, reused by the new civic buildings. */
+  /**
+   * A solid sign board: a real slab with thickness, a textured face, a
+   * proper board back and framed edges. Old versions were single-sided
+   * planes that vanished when you walked around behind them — this one is
+   * a physical object from every angle.
+   */
   private civicSign(text: string, bg: string, fg: string, w = 4.0): THREE.Mesh {
     const c = document.createElement("canvas");
     c.width = 512;
     c.height = 128;
     const ctx = c.getContext("2d")!;
+    // Full-bleed board so the slab face never shows holes
     ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 128);
+    // Subtle inner border so it still reads as a sign panel
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.roundRect(6, 6, 500, 116, 22);
-    ctx.fill();
+    ctx.roundRect(8, 8, 496, 112, 18);
+    ctx.stroke();
     ctx.fillStyle = fg;
     let size = 58;
     ctx.font = `bold ${size}px sans-serif`;
@@ -10398,10 +11631,18 @@ export class ParkScene {
     }
     ctx.textAlign = "center";
     ctx.fillText(text, 256, 84);
-    return new THREE.Mesh(
-      new THREE.PlaneGeometry(w, w * (128 / 512)),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    // BoxGeometry material order: +x, -x, +y, -y, +z (face), -z (back)
+    const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+    const backMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.75 });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.6 });
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(w, w * (128 / 512), 0.09),
+      [edgeMat, edgeMat, edgeMat, edgeMat, faceMat, backMat]
     );
+    slab.castShadow = true;
+    return slab;
   }
 
   /** A working street lamp: the shade lights up after sunset. */
@@ -11976,7 +13217,8 @@ export class ParkScene {
 
   /**
    * Art-deco Empire State style tower at the north edge of the city, with a
-   * giant screen broadcasting "Happy News" — a TV show about the new update.
+   * giant screen teasing "Happy TV — The Update Show". Tapping it takes the
+   * trainer inside the live 3D studio (see features/tvstudio).
    */
   private buildEmpireStateNewsTower(parent: THREE.Group) {
     const tower = new THREE.Group();
@@ -12029,31 +13271,31 @@ export class ParkScene {
     f.fillRect(0, 0, 1024, 76);
     f.fillStyle = "#ffffff";
     f.font = "bold 44px system-ui, sans-serif";
-    f.fillText("📰 HAPPY NEWS", 34, 52);
+    f.fillText("📺 HAPPY TV", 34, 52);
     f.textAlign = "right";
     f.font = "bold 30px system-ui, sans-serif";
     f.fillText("● LIVE", 990, 50);
     f.textAlign = "left";
     f.fillStyle = "#facc15";
-    f.font = "bold 68px Georgia, serif";
-    f.fillText("A NEW HAPPY UPDATE", 54, 158);
+    f.font = "bold 66px Georgia, serif";
+    f.fillText("THE UPDATE SHOW", 54, 158);
     f.fillStyle = "#f8fafc";
-    f.font = "bold 52px Georgia, serif";
-    f.fillText("HAS ARRIVED!", 54, 222);
+    f.font = "bold 46px Georgia, serif";
+    f.fillText("TAP THE SCREEN TO COME INSIDE!", 54, 222);
     f.fillStyle = "#bfdbfe";
-    f.font = "bold 34px system-ui, sans-serif";
+    f.font = "bold 32px system-ui, sans-serif";
     const bullets = [
-      "🏰 Happy & Dungeons — two islands to explore!",
-      "🎄 A Christmas tree + 24-door Advent calendar",
-      "🗞️ Happy now brings you the morning paper",
-      "👋 New tricks, outfits & two new minigames",
+      "🎙️ Two hosts breaking down the new update",
+      "🗳️ Vote on air — your picks change the show!",
+      "🏰 Dungeons · 🎄 Advent · 🏎️ Racing Island",
+      "📰 Plus the morning paper — after the show",
     ];
-    bullets.forEach((line, i) => f.fillText(line, 70, 300 + i * 52));
+    bullets.forEach((line, i) => f.fillText(line, 70, 296 + i * 52));
     f.fillStyle = "#0b1e3a";
     f.fillRect(0, 520, 1024, 56);
     f.fillStyle = "#a7c957";
     f.font = "bold 28px system-ui, sans-serif";
-    f.fillText("🐾 EXCLUSIVE: EVERYTHING IS BETTER WITH A GOOD DOG  •  MORE FROM HAPPY CITY AFTER THE BREAK", 28, 557);
+    f.fillText("🔴 LIVE FROM STUDIO 1 — BISCUIT & WAFFLES ARE WAITING FOR YOU  •  ON AIR NOW", 28, 557);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const screen = new THREE.Mesh(
@@ -12482,7 +13724,12 @@ export class ParkScene {
           raycaster.intersectObject(dw.mat, false).length > 0 ||
           raycaster.intersectObject(dw.panel, false).length > 0
         ) {
-          this.walkThroughDoor(dw);
+          if (dw.mat.position.y > 1.5 && this.dog.group.position.y < 1.5) {
+            // Stair-top doorway: climb up first, then step through it.
+            this.climbStairs(() => this.walkThroughDoor(dw));
+          } else {
+            this.walkThroughDoor(dw);
+          }
           return;
         }
       }
@@ -12495,9 +13742,16 @@ export class ParkScene {
           return;
         }
         // (living / kitchen exits are black doorways, handled generically above)
-        if (this.hallwayFloorMesh) {
+        if (this.hallwayFloorMesh && !this.doorWalk) {
           const floorHits = raycaster.intersectObject(this.hallwayFloorMesh, false);
           if (floorHits.length > 0) {
+            // If Happy is still up at the stair landing (between the climb
+            // ending and the door walk starting), put him back on the floor
+            // instead of letting him stroll through the air at y=2.8.
+            if (this.dog.group.position.y > 1.5) {
+              this.postClimb = null;
+              this.dog.group.position.y = 0;
+            }
             this.walkTo(floorHits[0].point);
             return;
           }
@@ -12700,6 +13954,9 @@ export class ParkScene {
         }
       }
     } else if (this.viewMode === "park") {
+      // While Happy is trotting over to open the dog-house door, ignore world
+      // taps so the little cutscene can't be cancelled halfway through.
+      if (this.dogHouseOpening) return;
       // 3. Park Mode Interactivity — scoped to the overworld ONLY so city &
       // galaxy taps can never interact with (e.g. hit) the shared park trees.
       // Edit mode in the park: tap trees / bowls / hurdles to move them
@@ -12799,11 +14056,12 @@ export class ParkScene {
           return;
         }
       }
-      // C2. Check Doghouse Exterior Click -> Enter house!
+      // C2. Check Doghouse Exterior Click -> Happy trots over and paws the
+      // door open before going inside.
       if (this.dogHouseExteriorGroup) {
         const houseHits = raycaster.intersectObject(this.dogHouseExteriorGroup, true);
         if (houseHits.length > 0) {
-          this.enterHouse();
+          this.startDogHouseDoorOpening();
           return;
         }
       }
@@ -12820,6 +14078,13 @@ export class ParkScene {
       if (mpHits.length > 0) {
         this.mpMachinePulse = 1;
         if (this.onMultiplayerMachineClicked) this.onMultiplayerMachineClicked();
+        return;
+      }
+
+      // C5b. The ASTRO ROCKET statue — opens the "do you want to play?" prompt
+      const rocketHits = raycaster.intersectObject(this.rocketStatueGroup, true);
+      if (rocketHits.length > 0) {
+        if (this.onAstroRocketClicked) this.onAstroRocketClicked();
         return;
       }
 
@@ -12894,110 +14159,150 @@ export class ParkScene {
 
     // ================= CITY MODE interactivity =================
     if (this.viewMode === "city") {
+      // Distance-aware routing: the building checks below run BEFORE the
+      // park check, so a far-away Music School must never swallow a tap
+      // meant for a duck or a park sign standing in front of it. Any
+      // building hit is ignored when a tagged Biscuit Bottom Park object
+      // sits closer to the camera along the same ray.
+      const taggedPark = this.nearestTaggedParkHit(raycaster);
+      const cityHit = (obj: THREE.Object3D, recursive = true): THREE.Intersection[] => {
+        const hits = raycaster.intersectObject(obj, recursive);
+        if (hits.length === 0) return hits;
+        if (taggedPark && taggedPark.distance < hits[0].distance) return [];
+        return hits;
+      };
       // Supermarket -> the glass doors slide open and Happy walks in to shop
-      const marketHits = raycaster.intersectObject(this.supermarketGroup, true);
+      const marketHits = cityHit(this.supermarketGroup);
       if (marketHits.length > 0) {
         this.beginSupermarketEntry();
         return;
       }
       // Gym -> doggy workout minigame
-      const gymHits = raycaster.intersectObject(this.gymGroup, true);
+      const gymHits = cityHit(this.gymGroup);
       if (gymHits.length > 0) {
         if (this.onGymClicked) this.onGymClicked();
         return;
       }
       // The Birthday Cake Store -> walk in (React plays the transition)
-      const cakeHits = raycaster.intersectObject(this.cakeStoreGroup, true);
+      const cakeHits = cityHit(this.cakeStoreGroup);
       if (cakeHits.length > 0) {
         if (this.onCakeStoreClicked) this.onCakeStoreClicked();
         return;
       }
       // The strolling park dog NPCs -> they only woof at you
       for (let i = 0; i < this.cityNpcs.length; i++) {
-        const npcHits = raycaster.intersectObject(this.cityNpcs[i].model.group, true);
+        const npcHits = cityHit(this.cityNpcs[i].model.group);
         if (npcHits.length > 0) {
           this.talkToCityNpc(i);
           return;
         }
       }
       // The car -> open the sat-nav to choose 🏡 Home or another lot
-      const carHits = raycaster.intersectObject(this.carGroup, true);
+      const carHits = cityHit(this.carGroup);
       if (carHits.length > 0) {
         this.startCitySatNav();
         return;
       }
       // The new civic buildings: Music School, Town Hall & Library
-      if (raycaster.intersectObject(this.musicSchoolGroup, true).length > 0) {
+      if (cityHit(this.musicSchoolGroup).length > 0) {
         if (this.onMusicSchoolClicked) this.onMusicSchoolClicked();
         return;
       }
-      // Empire State Building news monitor — tap to read Happy News.
-      if (this.newsScreenMesh && raycaster.intersectObject(this.newsScreenMesh, false).length > 0) {
+      // Empire State Building screen — tap to enter the Happy TV live studio.
+      if (this.newsScreenMesh && cityHit(this.newsScreenMesh, false).length > 0) {
         sound.playButtonTap();
         if (this.onNewsScreenClicked) this.onNewsScreenClicked();
         return;
       }
       // The custom flag is checked FIRST — otherwise the Town Hall hit test
       // would swallow the tap and simply open the building.
-      if (this.townHallFlag && raycaster.intersectObject(this.townHallFlag, false).length > 0) {
+      if (this.townHallFlag && cityHit(this.townHallFlag, false).length > 0) {
         sound.playButtonTap();
         if (this.onTownHallFlagClicked) this.onTownHallFlagClicked();
         return;
       }
-      if (raycaster.intersectObject(this.townHallGroup, true).length > 0) {
+      if (cityHit(this.townHallGroup).length > 0) {
         if (this.onTownHallClicked) this.onTownHallClicked();
         return;
       }
-      if (raycaster.intersectObject(this.libraryGroup, true).length > 0) {
+      if (cityHit(this.libraryGroup).length > 0) {
         if (this.onLibraryClicked) this.onLibraryClicked();
         return;
       }
       // The new Boutique Row shops
-      if (raycaster.intersectObject(this.clothingStoreGroup, true).length > 0) {
+      if (cityHit(this.clothingStoreGroup).length > 0) {
         if (this.onClothingStoreClicked) this.onClothingStoreClicked();
         return;
       }
-      if (raycaster.intersectObject(this.toolStoreGroup, true).length > 0) {
+      if (cityHit(this.toolStoreGroup).length > 0) {
         if (this.onToolStoreClicked) this.onToolStoreClicked();
         return;
       }
       // Racing Cars ticket shop at the back of Boutique Row
-      if (raycaster.intersectObject(this.racingCarsGroup, true).length > 0) {
+      if (cityHit(this.racingCarsGroup).length > 0) {
         if (this.onRacingCarsClicked) this.onRacingCarsClicked();
         return;
       }
       // The new "Shop" across the street (swing & slide models in the window)
-      if (raycaster.intersectObject(this.playgroundShopGroup, true).length > 0) {
+      if (cityHit(this.playgroundShopGroup).length > 0) {
         if (this.onPlaygroundShopClicked) this.onPlaygroundShopClicked();
         return;
       }
+      // Biscuit Bottom Park: fountain, ducks, picnic, playground, kiosk…
+      if (this.biscuitParkGroup) {
+        const parkHits = raycaster.intersectObject(this.biscuitParkGroup, true);
+        if (parkHits.length > 0) {
+          const hit = parkHits[0];
+          // Find the tagged ancestor carrying the interaction type
+          let type = (hit.object.userData as { type?: string })?.type;
+          let node: THREE.Object3D | null = hit.object.parent;
+          while (!type && node && node !== this.biscuitParkGroup) {
+            type = (node.userData as { type?: string })?.type;
+            node = node.parent;
+          }
+          if (type && type !== "park_lawn" && type !== "park_path") {
+            this.handleParkTap(type, hit.object);
+            return;
+          }
+          // Park benches inside the group still work as rest spots
+          for (const b of this.benches) {
+            if (b.world === "city" && raycaster.intersectObject(b.group, true).length > 0) {
+              this.restOnBench(b);
+              return;
+            }
+          }
+          // Lawn / path / untagged decor → walk there
+          this.walkTo(hit.point);
+          return;
+        }
+      }
       // Boutique Row houses → knock for Halloween trick-or-treat
       for (const d of this.boutiqueHouseDoors) {
-        if (raycaster.intersectObject(d.mesh, false).length > 0) {
+        if (cityHit(d.mesh, false).length > 0) {
           this.trickOrTreatAt(d.index);
           return;
         }
       }
       // Café patio: sit at a chair, or chat with the dogs at the tables
       for (const seat of this.cafeOutdoorSeats) {
-        if (raycaster.intersectObject(seat.group, true).length > 0) {
+        if (cityHit(seat.group).length > 0) {
           this.sitAtCafe(seat, "patio");
           return;
         }
       }
       for (let i = 0; i < this.cafeTalkDogs.length; i++) {
-        if (raycaster.intersectObject(this.cafeTalkDogs[i].model.group, true).length > 0) {
+        if (cityHit(this.cafeTalkDogs[i].model.group).length > 0) {
           this.talkToCafeDog(i);
           return;
         }
       }
       // Café building → step inside
-      if (raycaster.intersectObject(this.cafeGroup, true).length > 0) {
+      if (cityHit(this.cafeGroup).length > 0) {
         if (this.onCafeClicked) this.onCafeClicked();
         return;
       }
       // Airport → the big glass door is "coming soon"
-      if (raycaster.intersectObject(this.airportGroup, true).length > 0) {
+      if (cityHit(this.airportGroup).length > 0) {
         if (this.onAirportClicked) this.onAirportClicked();
         return;
       }
@@ -13356,6 +14661,24 @@ export class ParkScene {
     }
     let target: THREE.Vector3;
     if (this.viewMode === "house") {
+      // Stair cutscene exception: while Happy climbs (or walks through the
+      // black door at the top) the camera frames the staircase from the
+      // front-left — the stairs hug the right wall, outside the fixed
+      // room-centre frame, and a behind-the-dog chase cam ends up in his fur.
+      if (
+        this.houseRoom === "hallway" &&
+        (this.climbAnim?.active || this.doorWalk || this.postClimb)
+      ) {
+        const dogP = this.dog.group.position;
+        target = new THREE.Vector3(
+          THREE.MathUtils.clamp(dogP.x, -1.5, 3.2),
+          THREE.MathUtils.clamp(dogP.y + 1.0, 1.4, 3.0),
+          THREE.MathUtils.clamp(dogP.z, -1.6, 3.4)
+        );
+        this.camera.position.set(-2.6, 4.15, 4.6);
+        this.camera.lookAt(target);
+        return;
+      }
       target = this.cameraTarget; // Center of room
     } else {
       const dogPos = this.dog?.group?.position;
@@ -13432,14 +14755,34 @@ export class ParkScene {
       }
     }
     if (!bx || !by || !bz) return;
-    // Ease toward the clamped position instead of snapping, so orbiting near
-    // a wall no longer produces one-frame jitters.
-    const goal = new THREE.Vector3(
+    // Hard clamp: the orbit point is recomputed from the (smoothed) spherical
+    // every frame, so an eased clamp would only ever reach 35% of the way back
+    // toward the room — leaving the camera parked OUTSIDE the walls (the grey
+    // void in the upstairs bedroom). Snapping to the clamped point keeps the
+    // camera strictly inside; smoothness comes from the angle damping above.
+    this.camera.position.set(
       THREE.MathUtils.clamp(c.x, bx[0], bx[1]),
       THREE.MathUtils.clamp(c.y, by[0], by[1]),
       THREE.MathUtils.clamp(c.z, bz[0], bz[1])
     );
-    c.lerp(goal, 0.35);
+  }
+
+  /**
+   * Room-entry camera framing: snap the smoothed follow point AND the orbit
+   * angles to the new room's setup, then settle the wall confinement in the
+   * same frame. Without this the camera flies in from the previous room's
+   * position and can spend a few frames outside the (double-sided) walls —
+   * the grey-void flash seen when entering the upstairs bedroom.
+   */
+  private snapRoomCamera(radius: number, phi: number, target: THREE.Vector3) {
+    this.spherical.set(radius, phi, 0);
+    this.cameraTarget.copy(target);
+    this.camSmoothSpherical.copy(this.spherical);
+    this.camFollowPos.copy(this.cameraTarget);
+    this.camSeeded = true;
+    this.camSmoothSeeded = true;
+    // updateCameraPosition places + hard-clamps the camera in one go now.
+    this.updateCameraPosition();
   }
 
   public setTimeOfDay(time: TimeOfDay) {
@@ -13754,6 +15097,80 @@ export class ParkScene {
   }
 
   /**
+   * Tap on the dog house: Happy trots to the door, raises a paw and pushes
+   * it open — then turns his back to it and moonwalks BACKWARDS inside
+   * (Animal Crossing style) before the living-room swap (`enterHouse`).
+   */
+  private startDogHouseDoorOpening() {
+    if (this.viewMode !== "park" || this.dogHouseOpening) return;
+    this.dogHouseOpening = true;
+    this.dogHouseOpenPhase = "walk";
+    this.dogHouseOpenTimer = 0;
+    sound.playSoftWoof();
+    this.walkTo(new THREE.Vector3(-4.15, 0, -1.7));
+  }
+
+  private beginPawOpen() {
+    this.dogHouseOpenPhase = "paw";
+    this.dogHouseOpenTimer = 0;
+    this.walkTarget = null;
+    this.walkTargetMarker.visible = false;
+    const dogPos = this.dog.group.position;
+    // Face the brass knob on the right-hand side of the door.
+    this.dog.group.rotation.y = Math.atan2(-4.6 - dogPos.x, -2.46 - dogPos.z);
+    this.dog.setAction("wave", 2.6);
+  }
+
+  /** Door hinge easing + the paw-open → step-inside choreography. */
+  private updateDogHouseDoor(delta: number) {
+    this.dogHouseDoorAngle = THREE.MathUtils.damp(
+      this.dogHouseDoorAngle,
+      this.dogHouseDoorTarget,
+      5,
+      delta
+    );
+    if (this.dogHouseDoorHinge) this.dogHouseDoorHinge.rotation.y = this.dogHouseDoorAngle;
+
+    if (!this.dogHouseOpening) return;
+    this.dogHouseOpenTimer += delta;
+
+    if (this.dogHouseOpenPhase === "walk") {
+      const dist = Math.hypot(this.dog.group.position.x + 4.15, this.dog.group.position.z + 1.7);
+      if (dist < 0.4 || (!this.walkTarget && dist < 0.9) || this.dogHouseOpenTimer > 10) {
+        this.beginPawOpen();
+      }
+    } else if (this.dogHouseOpenPhase === "paw") {
+      // Paw up, then the knob turns and the door swings outward.
+      if (this.dogHouseOpenTimer > 0.7 && this.dogHouseDoorTarget === 0) {
+        this.dogHouseDoorTarget = -Math.PI * 0.55;
+        sound.playButtonTap();
+      }
+      if (this.dogHouseOpenTimer > 2.2) {
+        this.dogHouseOpenPhase = "enter";
+        this.dogHouseOpenTimer = 0;
+      }
+    } else if (this.dogHouseOpenPhase === "enter") {
+      // Animal Crossing style: instead of stepping in forward, Happy turns
+      // his BACK to the open doorway and moonwalks backwards into the house.
+      // The door swings out to the south-west hinge side, leaving the middle
+      // of the doorway clear for the backwards stroll.
+      const p = this.dog.group.position;
+      p.x = THREE.MathUtils.lerp(p.x, -4.95, delta * 3.2);
+      p.z = THREE.MathUtils.lerp(p.z, -2.75, delta * 3.2);
+      // Face away from the doorway (+z, toward the camera) while the legs
+      // keep trotting — pure moonwalk comedy.
+      this.dog.group.rotation.y = THREE.MathUtils.lerp(this.dog.group.rotation.y, 0, delta * 5);
+      this.dog.setAction("run");
+      if (this.dogHouseOpenTimer > 1.1) {
+        this.dogHouseOpenPhase = "idle";
+        this.dogHouseOpening = false;
+        this.dogHouseDoorTarget = 0;
+        this.enterHouse();
+      }
+    }
+  }
+
+  /**
    * Enter Dog House (Transitions from Park to Living Room Interior)
    */
   public enterHouse() {
@@ -13888,9 +15305,7 @@ export class ParkScene {
     this.walkTarget = null;
     this.walkTargetMarker.visible = false;
 
-    this.spherical.set(6.4, Math.PI / 3.1, 0);
-    this.cameraTarget.set(0, 0.9, 0.6);
-    this.updateCameraPosition();
+    this.snapRoomCamera(6.4, Math.PI / 3.1, new THREE.Vector3(0, 0.9, 0.6));
 
     sound.playSoftWoof();
     if (this.onRoomChanged) this.onRoomChanged("hallway");
@@ -13908,16 +15323,19 @@ export class ParkScene {
     this.hideAllRooms();
     this.upstairsGroup.visible = true;
 
-    this.dog.group.position.set(1.55, 0, 1.8);
-    this.dog.group.rotation.y = Math.PI * 0.9;
+    // Spawn in the room's mid-ground (not in the camera's lap) and turned
+    // toward the viewer, so entering frames Happy against the bedroom.
+    this.dog.group.position.set(1.3, 0, -0.7);
+    this.dog.group.rotation.y = -0.3;
     this.dog.setAction("idle");
 
     this.walkTarget = null;
     this.walkTargetMarker.visible = false;
 
-    this.spherical.set(5.6, Math.PI / 2.8, 0);
-    this.cameraTarget.set(0, 0.9, 0);
-    this.updateCameraPosition();
+    // Radius/phi chosen so the orbit point lands INSIDE the camera clamp
+    // (z ≤ 4.1, y ≤ 3.3): a true framing of the bedroom instead of a camera
+    // pinned against the south wall staring at the floor.
+    this.snapRoomCamera(4.8, Math.PI / 2.6, new THREE.Vector3(0, 1.25, -0.7));
 
     sound.playSoftWoof();
     if (this.onRoomChanged) this.onRoomChanged("upstairs");
@@ -14241,14 +15659,35 @@ export class ParkScene {
    * Climb the hallway stairs: dog walks to the base, hops up step by step,
    * then fires onStairsClimbed (the app plays the iris transition).
    */
-  public climbStairs() {
+  public climbStairs(onDone?: () => void) {
     if (this.viewMode !== "house" || this.houseRoom !== "hallway") return;
     if (this.climbAnim?.active) return;
-    this.walkTo(new THREE.Vector3(this.STAIR_BASE.x, 0, this.STAIR_BASE.z + 0.6), () => {
+    // Default ending of a climb: walk through the black door at the top into
+    // the upstairs bedroom (falls back to the old callback if there is none).
+    this.postClimb = onDone ?? (() => this.walkThroughTopDoor());
+    const p = this.dog.group.position;
+    if (p.y > 1.5) {
+      // Already up at the landing — run the follow-up right away.
+      const done = this.postClimb;
+      this.postClimb = null;
+      done?.();
+      return;
+    }
+    this.walkTo(new THREE.Vector3(this.STAIR_BASE.x, 0, this.STAIR_BASE.z), () => {
       this.climbAnim = { t: 0, active: true };
       this.dog.setAction("run");
       sound.playWhistle();
     });
+  }
+
+  /** After a climb: step through the black doorway at the top of the stairs. */
+  private walkThroughTopDoor() {
+    const dw = this.doorways.find((d) => d.target === "upstairs" && d.mat.position.y > 1.5);
+    if (dw) {
+      this.walkThroughDoor(dw);
+    } else if (this.onStairsClimbed) {
+      this.onStairsClimbed();
+    }
   }
 
   private updateClimb(delta: number) {
@@ -14257,16 +15696,21 @@ export class ParkScene {
     const t = Math.min(1, this.climbAnim.t);
     const pos = this.dog.group.position;
     pos.x = THREE.MathUtils.lerp(this.STAIR_BASE.x, this.STAIR_TOP.x, t);
-    pos.z = THREE.MathUtils.lerp(this.STAIR_BASE.z + 0.6, this.STAIR_TOP.z, t);
+    pos.z = THREE.MathUtils.lerp(this.STAIR_BASE.z, this.STAIR_TOP.z, t);
     // Hop up the steps with a little bounce
     pos.y = THREE.MathUtils.lerp(0, this.STAIR_TOP.y, t) + Math.abs(Math.sin(t * Math.PI * 8)) * 0.12;
     this.dog.group.rotation.y = Math.PI;
     if (t >= 1) {
       this.climbAnim.active = false;
-      pos.y = 0;
+      // Stay ON the landing (y = 2.8) — the old code snapped him back to the
+      // ground floor here, which read as "Happy fell down the stairs".
+      pos.y = this.STAIR_TOP.y;
       this.dog.setAction("idle");
       sound.playRewardFanfare();
-      if (this.onStairsClimbed) this.onStairsClimbed();
+      const done = this.postClimb;
+      this.postClimb = null;
+      if (done) done();
+      else if (this.onStairsClimbed) this.onStairsClimbed();
     }
   }
 
@@ -14295,6 +15739,10 @@ export class ParkScene {
         to,
         target: dw.target,
         label: dw.label,
+        // The stair-top doorway starts on the landing (y≈2.8); ground doors
+        // start at 0. updateDoorWalk bounces around this base height instead
+        // of snapping to the floor, so Happy can't drop off the landing.
+        baseY: this.dog.group.position.y,
       };
       this.dog.setAction("run");
       sound.playSoftWoof();
@@ -14310,9 +15758,9 @@ export class ParkScene {
     pos.x = THREE.MathUtils.lerp(dw.from.x, dw.to.x, t);
     pos.z = THREE.MathUtils.lerp(dw.from.z, dw.to.z, t);
     // Little stride bounce as he disappears into the dark
-    pos.y = Math.abs(Math.sin(t * Math.PI * 3)) * 0.06;
+    pos.y = dw.baseY + Math.abs(Math.sin(t * Math.PI * 3)) * 0.06;
     if (t >= 1) {
-      pos.y = 0;
+      pos.y = dw.baseY;
       this.dog.setAction("idle");
       this.doorWalk = null;
       if (this.onDoorWalkedThrough) this.onDoorWalkedThrough(dw.target, dw.label);
@@ -15003,8 +16451,10 @@ export class ParkScene {
           z: THREE.MathUtils.clamp(z, -43.6, -33.0),
         };
       }
+      // x up to 46: Biscuit Bottom Park fills the east quadrant (x 17.5…43),
+      // so Happy must be able to stroll into the fountain, pond & playground.
       return {
-        x: THREE.MathUtils.clamp(x, -80.0, 25.8),
+        x: THREE.MathUtils.clamp(x, -80.0, 46.0),
         z: THREE.MathUtils.clamp(z, -36.2, 16.0),
       };
     }
@@ -15085,6 +16535,14 @@ export class ParkScene {
     this.dog.group.position.set(-4.5, 0, -2.5);
     this.dog.group.rotation.y = Math.PI;
     this.dog.setAction("idle");
+
+    // Close the little door again for the next visit.
+    this.dogHouseOpening = false;
+    this.dogHouseOpenPhase = "idle";
+    this.dogHouseOpenTimer = 0;
+    this.dogHouseDoorTarget = 0;
+    this.dogHouseDoorAngle = 0;
+    if (this.dogHouseDoorHinge) this.dogHouseDoorHinge.rotation.y = 0;
 
     this.walkTarget = null;
     this.walkTargetMarker.visible = false;
@@ -15230,6 +16688,12 @@ export class ParkScene {
       // "Walking into the black doorway" animation
       this.updateDoorWalk(delta);
 
+      // Dog-house door: hinge swing + Happy's paw-open cutscene
+      this.updateDogHouseDoor(delta);
+
+      // Astro Rocket statue: hover bob, slow spin, flame flicker, orbiting stars
+      this.updateRocketStatue(delta);
+
       // Cinematic camera zooms (arcade portals)
       this.updateCameraTween(delta);
 
@@ -15285,6 +16749,9 @@ export class ParkScene {
 
       // New civic district: clerk bubble, lamp flicker, glowing library books
       this.updateCivicDistrict(delta);
+
+      // Biscuit Bottom Park: ducks, fountain jets, swings & seesaws
+      this.updateBiscuitBottomPark(delta, elapsed);
 
       // Floating music notes above a played instrument
       this.updateNoteSprites(delta);

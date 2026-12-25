@@ -72,7 +72,7 @@ export function makeHeadlines(ctx: NewsContext, t: TFn): HappyArticle[] {
       id: "advent",
       section: "COUNTDOWN",
       emoji: "🎁",
-      headline: t("{opened} of 24 doors opened", { opened: ctx.adventOpened }),
+      headline: t("{opened} of 25 doors opened", { opened: ctx.adventOpened }),
       body: t("{name} has been checking the Advent calendar every day. Every door hides coins, XP or a tasty treat!", { name }),
     });
   }

@@ -315,7 +315,7 @@ export const GoldenBoneCutscene: React.FC<GoldenBoneCutsceneProps> = ({
           {t("GOLDEN BONE!")}
         </h2>
         <p className="mt-1 text-xs sm:text-sm font-bold text-amber-100/80">
-          {t("{found}/3 golden bones collected", { found })}
+          {t("{found} golden bones chained", { found })}
         </p>
       </div>
 

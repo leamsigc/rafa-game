@@ -22,7 +22,9 @@ export type DogAction =
   | "wave"
   | "beg"
   | "playdead"
-  | "yawn";
+  | "yawn"
+  /** Anchored TV-host pose: seated, jaw working, addressing the camera. */
+  | "talk";
 
 export interface BedColors {
   cushion: string; // Pillow / sleep surface color

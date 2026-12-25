@@ -81,7 +81,7 @@ interface PetActionButtonsProps {
   onTakeSnapshot?: () => void;
   onOpenAlbum?: () => void;
   albumCount?: number;
-  /** Happy Collection: 100 collectible 3D dog cards + hourly packs + QR trades. */
+  /** Happy Collection: the card game — 100 3D dog cards, rip packs, duels, QR trades. */
   onOpenHappyCollection?: () => void;
   weather?: WeatherType;
   onCycleWeather?: () => void;
@@ -613,11 +613,11 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
             </button>
           )}
 
-          {/* Happy Collection — 3D dog cards, hourly packs & QR trading */}
+          {/* Happy Collection — the card game: rip packs, 3D cards, duels & trading */}
           {onOpenHappyCollection && (
             <button
               onClick={onOpenHappyCollection}
-              title={t("Happy Collection — collect 100 3D dog cards, open hourly packs and trade duplicates with friends!")}
+              title={t("Happy Collection — collect 100 3D dog cards, rip open packs, battle friends and trade duplicates. Complete all 100 for 10,000 coins!")}
               className="p-2.5 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md hover:from-violet-600 hover:to-fuchsia-600 active:scale-95 transition cursor-pointer"
             >
               <Layers className="w-4 h-4" />

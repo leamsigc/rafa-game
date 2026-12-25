@@ -19,6 +19,14 @@ export const PACK_SIZE = 3;
 export const MAX_PACKS = 3;
 export const SPARKLY_CHANCE = 0.07;
 
+// Merged card-game economy: free daily pack, coin booster, grand prize.
+export const DAILY_PACK_SIZE = 3;
+export const DAILY_SPARKLY_CHANCE = 0.07;
+export const BOOSTER_PACK_SIZE = 5;
+export const BOOSTER_PRICE = 500;
+export const BOOSTER_SPARKLY_CHANCE = 0.15;
+export const COMPLETION_REWARD = 10000;
+
 const STORAGE_KEY = "happy_collection_v1";
 const EVENT_NAME = "happy-collection-change";
 
@@ -37,6 +45,12 @@ export interface CollectionState {
   openedPacks: number;
   tradesDone: number;
   pendingOffer: PendingOffer | null;
+  /** local YYYY-MM-DD of the last daily free pack claim ("" = never) */
+  dailyClaimDay: string;
+  /** the 10,000-coin completion prize was claimed */
+  completionClaimed: boolean;
+  wins: number;
+  losses: number;
 }
 
 function isBrowser(): boolean {
@@ -52,6 +66,10 @@ function makeDefaultState(now: number): CollectionState {
     openedPacks: 0,
     tradesDone: 0,
     pendingOffer: null,
+    dailyClaimDay: "",
+    completionClaimed: false,
+    wins: 0,
+    losses: 0,
   };
 }
 
@@ -75,6 +93,10 @@ function normalize(raw: unknown): CollectionState | null {
     lastPackAt: Number(obj.lastPackAt) || 0,
     openedPacks: Math.max(0, Math.floor(Number(obj.openedPacks) || 0)),
     tradesDone: Math.max(0, Math.floor(Number(obj.tradesDone) || 0)),
+    dailyClaimDay: typeof obj.dailyClaimDay === "string" ? obj.dailyClaimDay : "",
+    completionClaimed: obj.completionClaimed === true,
+    wins: Math.max(0, Math.floor(Number(obj.wins) || 0)),
+    losses: Math.max(0, Math.floor(Number(obj.losses) || 0)),
     pendingOffer:
       pending &&
       Number.isInteger(pending.cardId) &&
@@ -216,7 +238,12 @@ function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)];
 }
 
-function drawOne(state: CollectionState, used: Set<number>, forceNew: boolean): HappyCard {
+function drawOne(
+  state: CollectionState,
+  used: Set<number>,
+  forceNew: boolean,
+  sparklyChance: number = SPARKLY_CHANCE
+): HappyCard {
   const owned = (card: HappyCard) => getCount(state, card.id) > 0;
   const available = HAPPY_CARDS.filter((card) => !used.has(card.id));
   const fresh = available.filter((card) => !owned(card));
@@ -225,7 +252,7 @@ function drawOne(state: CollectionState, used: Set<number>, forceNew: boolean): 
     return pickRandom(fresh);
   }
 
-  const wantSparkly = Math.random() < SPARKLY_CHANCE;
+  const wantSparkly = Math.random() < sparklyChance;
   const pool = (wantSparkly ? SPARKLY_CARDS : CLASSIC_CARDS).filter(
     (card) => !used.has(card.id)
   );
@@ -266,6 +293,103 @@ export function openPack(): { cards: HappyCard[]; newIds: number[] } | null {
   };
   writeState(next);
   return { cards: drawn, newIds };
+}
+
+// ── Merged card-game packs: daily free + coin booster ─────────────────────
+
+/** Local YYYY-MM-DD key used for the once-per-day free pack. */
+export function todayKey(): string {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+export function canClaimDaily(state: CollectionState): boolean {
+  return state.dailyClaimDay !== todayKey();
+}
+
+/**
+ * Shared draw: `size` cards, the first guaranteed new while the collection is
+ * incomplete, sparkly rolls at `sparklyChance`.
+ */
+function drawPackCards(
+  state: CollectionState,
+  size: number,
+  sparklyChance: number
+): { cards: HappyCard[]; newIds: number[]; counts: Record<string, number> } {
+  const counts = { ...state.counts };
+  const used = new Set<number>();
+  const drawn: HappyCard[] = [];
+  const newIds: number[] = [];
+
+  for (let i = 0; i < size; i++) {
+    const alreadyOwned = Object.values(counts).filter((n) => n > 0).length;
+    const forceNew = i === 0 && alreadyOwned < HAPPY_CARDS.length;
+    const card = drawOne({ ...state, counts }, used, forceNew, sparklyChance);
+    used.add(card.id);
+    drawn.push(card);
+    if (!counts[String(card.id)]) newIds.push(card.id);
+    counts[String(card.id)] = (counts[String(card.id)] || 0) + 1;
+  }
+  return { cards: drawn, newIds, counts };
+}
+
+/** Claim the once-per-day free pack. Returns null when already claimed today. */
+export function claimDailyPack(): { cards: HappyCard[]; newIds: number[] } | null {
+  const now = Date.now();
+  const { state } = applyClock(readState(now), now);
+  if (!canClaimDaily(state)) return null;
+
+  const { cards, newIds, counts } = drawPackCards(state, DAILY_PACK_SIZE, DAILY_SPARKLY_CHANCE);
+  writeState({ ...state, counts, dailyClaimDay: todayKey(), openedPacks: state.openedPacks + 1 });
+  return { cards, newIds };
+}
+
+/**
+ * Grant one 500-coin booster pack. The caller spends the coins first (coin
+ * balance lives in the app state, not here); this only validates the pack and
+ * records the draw.
+ */
+export function grantBoosterPack(): { cards: HappyCard[]; newIds: number[] } {
+  const now = Date.now();
+  const { state } = applyClock(readState(now), now);
+  const { cards, newIds, counts } = drawPackCards(state, BOOSTER_PACK_SIZE, BOOSTER_SPARKLY_CHANCE);
+  writeState({ ...state, counts, openedPacks: state.openedPacks + 1 });
+  return { cards, newIds };
+}
+
+// ── Completion prize + battle record ──────────────────────────────────────
+
+export function isCollectionComplete(state: CollectionState): boolean {
+  return getOwnedIds(state).length >= HAPPY_CARDS.length;
+}
+
+export function canClaimCompletion(state: CollectionState): boolean {
+  return isCollectionComplete(state) && !state.completionClaimed;
+}
+
+export function canClaimCompletionNow(): boolean {
+  return canClaimCompletion(getCollectionState());
+}
+
+/** Claim the 10,000-coin completion prize. Returns false when not eligible. */
+export function markCompletionClaimed(): boolean {
+  const now = Date.now();
+  const { state } = applyClock(readState(now), now);
+  if (!canClaimCompletion(state)) return false;
+  writeState({ ...state, completionClaimed: true });
+  return true;
+}
+
+export function recordBattle(won: boolean) {
+  const now = Date.now();
+  const { state } = applyClock(readState(now), now);
+  writeState({
+    ...state,
+    wins: state.wins + (won ? 1 : 0),
+    losses: state.losses + (won ? 0 : 1),
+  });
 }
 
 /** Reserves a duplicate for a trade. The card is only removed on completion. */

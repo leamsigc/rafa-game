@@ -65,8 +65,8 @@ export function getCurrentHoliday(date: Date = new Date()): HolidayId {
 
   // Halloween season: Oct 20 – Oct 31
   if (m === 9 && d >= 20) return "halloween";
-  // Christmas season: the whole of December (tree + wreath + hearth table).
-  if (m === 11) return "christmas";
+  // Christmas season: December 1st – December 25th (tree + wreath + hearth table).
+  if (m === 11 && d <= 25) return "christmas";
   // 4th of July season: Jun 28 – Jul 7
   if ((m === 5 && d >= 28) || (m === 6 && d <= 7)) return "july4";
   // Valentine's: Feb 12 – 15

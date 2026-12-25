@@ -27,7 +27,7 @@ const es: Record<string, string> = {
   "{name} braved the dungeons": "{name} se enfrentó a las mazmorras",
   "A local hero made it to floor {floor} of Happy & Dungeons. The Bone King is said to be watching...":
     "Un héroe local llegó al piso {floor} de Happy & Dungeons. Dicen que el Rey Hueso está observando...",
-  "{opened} of 24 doors opened": "{opened} de 24 puertas abiertas",
+  "{opened} of 25 doors opened": "{opened} de 25 puertas abiertas",
   "{name} has been checking the Advent calendar every day. Every door hides coins, XP or a tasty treat!":
     "{name} ha abierto el calendario de Adviento cada día. ¡Cada puerta esconde monedas, XP o un rico premio!",
   "{days}-day visiting streak!": "¡Racha de visitas de {days} días!",

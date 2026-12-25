@@ -173,6 +173,7 @@ const fr: Record<string, string> = {
   "Africa": "Afrique",
   "More languages coming soon": "D'autres langues bientôt disponibles",
   "Fully supported": "Entièrement traduit",
+  "Present": "Cadeau",
 };
 
 export default fr;
