@@ -1703,11 +1703,10 @@ export default function App() {
       setShowTabletopMenu(true);
     };
 
-    // ---- Bedroom closet -> slide the view into the 3D hat wardrobe ----
+    // ---- Bedroom closet -> fly into the blue dress-up room ----
     scene.onClosetClicked = () => {
       sound.playButtonTap();
-      scene.enterWardrobeView();
-      scene.zoomToCloset(() => setShowWardrobe(true));
+      scene.enterWardrobeView(() => setShowWardrobe(true));
     };
 
     return () => {
@@ -3567,7 +3566,7 @@ export default function App() {
       )}
 
       {/* Interactive HUD & Actions Layer (hidden during Photo Mode) */}
-      {!photoMode && !menuVisible && <PetActionButtons
+      {!photoMode && !menuVisible && !showWardrobe && <PetActionButtons
         stats={stats}
         emotion={emotion}
         currentAction={currentAction}

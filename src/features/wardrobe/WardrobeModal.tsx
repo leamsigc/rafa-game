@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { X, Shirt, Check, Sparkles, Eye } from "lucide-react";
+import { X, Shirt, Check, Sparkles, Eye, Hand } from "lucide-react";
 import { HEAD_ACCESSORIES } from "../tabletop/tabletopData";
 import { CLOTHING_CATALOG } from "../clothing/clothingData";
 import { sound } from "../../utils/audio";
@@ -22,10 +22,10 @@ interface WardrobeModalProps {
 }
 
 /**
- * Opened by pressing the bedroom closet: your view slides into the wardrobe
- * and the REAL 3D dog (Happy) stands on the left, lit against the blue closet
- * interior. Tap a hat on the right to see him try it on live, like in a normal
- * game, then wear it.
+ * Opened by pressing the bedroom closet: you fly into the sealed blue
+ * dress-up room where the REAL 3D Happy stands center stage. Outfits live
+ * on the left wall, hats on the right — tap one and he tries it on live.
+ * Dragging anywhere turns Happy; nothing moves him around the room.
  */
 export const WardrobeModal: React.FC<WardrobeModalProps> = ({
   dogName,
@@ -61,108 +61,120 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
     onPreview(id === "none" ? undefined : id); // live preview on the 3D dog
   };
 
+  const cardCls = (active: boolean) =>
+    `flex items-center gap-2.5 px-2.5 py-2 rounded-2xl border-2 transition-all cursor-pointer text-left w-full ${
+      active
+        ? "bg-white border-[#fbbf24] shadow-lg scale-[1.03]"
+        : "bg-white/15 border-white/25 hover:bg-white/30"
+    }`;
+
   return (
     <div className="fixed inset-0 z-50 pointer-events-none animate-in fade-in duration-200">
-      {/* soft blue "inside the closet" wash — center stays visible */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#1d4ed8]/55 via-transparent to-[#1d4ed8]/45" />
-      {/* closet frame edges */}
-      <div className="absolute inset-y-0 left-0 w-5 bg-[#1e293b]/80" />
-      <div className="absolute inset-y-0 right-0 w-5 bg-[#1e293b]/80" />
-      <div className="absolute top-0 inset-x-0 h-1.5 bg-[#94a3b8]" />
+      {/* Title (top center) */}
+      <div className="absolute top-4 inset-x-0 flex flex-col items-center pointer-events-none px-20">
+        <h2 className="text-white font-black text-lg flex items-center gap-2 drop-shadow-lg text-center">
+          <Sparkles className="w-5 h-5 shrink-0" />
+          {t("{name}'s Dress-up Room", { name: dogName })}
+        </h2>
+        <p className="text-white/80 text-[11px] font-bold mt-0.5 flex items-center gap-1.5 text-center">
+          <Eye className="w-3.5 h-3.5 shrink-0" /> {t("Tap a hat — he tries it on live!")}
+        </p>
+      </div>
 
       <button
         onClick={onClose}
-        className="absolute top-4 right-9 z-10 p-2 rounded-xl bg-black/40 hover:bg-black/60 text-white transition-colors cursor-pointer pointer-events-auto"
+        className="absolute top-4 right-3 z-10 p-2 rounded-xl bg-black/40 hover:bg-black/60 text-white transition-colors cursor-pointer pointer-events-auto"
         aria-label={t("Step out of the closet")}
       >
         <X className="w-5 h-5" />
       </button>
 
-      {/* Title (left) */}
-      <div className="absolute top-5 left-9 max-w-[46%]">
-        <h2 className="text-white font-black text-lg flex items-center gap-2 drop-shadow">
-          <Sparkles className="w-5 h-5" /> {t("{name}'s Wardrobe", { name: dogName })}
-        </h2>
-        <p className="text-white/75 text-xs font-bold mt-1 flex items-center gap-1.5">
-          <Eye className="w-3.5 h-3.5" /> {t("Tap a hat — he tries it on live!")}
-        </p>
+      {/* ===== Outfits wall (left) ===== */}
+      <div className="absolute left-2 sm:left-4 top-24 bottom-24 w-[34vw] max-w-56 min-w-36 pointer-events-auto">
+        <div className="h-full flex flex-col rounded-3xl bg-[#1e3a8a]/75 border-2 border-white/20 backdrop-blur-sm p-2.5 shadow-2xl">
+          <p className="text-[10px] font-black uppercase tracking-widest text-blue-200 mb-2 flex items-center gap-1.5 shrink-0">
+            <Shirt className="w-3.5 h-3.5" /> {t("Outfits")}
+          </p>
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-2 pr-0.5">
+            {ownedOutfits.length === 0 && (
+              <p className="text-white/85 text-[11px] font-bold bg-black/25 rounded-xl px-2.5 py-2">
+                {t("No outfits yet — the Boutique Row has plenty!")}
+              </p>
+            )}
+            {ownedOutfits.map((o) => (
+              <button
+                key={o.id}
+                onClick={() => chooseOutfit(o.id)}
+                className={cardCls(selectedOutfit === o.id)}
+              >
+                <span className="text-2xl shrink-0">{o.icon}</span>
+                <span className="font-black text-xs text-white leading-tight">{t(o.name)}</span>
+                {selectedOutfit === o.id && <Check className="w-4 h-4 text-[#f59e0b] ml-auto shrink-0" />}
+              </button>
+            ))}
+            {ownedOutfits.length > 0 && (
+              <button
+                onClick={() => chooseOutfit("none")}
+                className={cardCls(selectedOutfit === "none")}
+              >
+                <span className="text-2xl shrink-0">🚫</span>
+                <span className="font-black text-xs text-white leading-tight">{t("No outfit")}</span>
+                {selectedOutfit === "none" && <Check className="w-4 h-4 text-[#f59e0b] ml-auto shrink-0" />}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Hat rack (right) */}
-      <div className="absolute top-1/2 -translate-y-1/2 right-9 w-52 pointer-events-auto">
-        <div className="h-1 w-full bg-[#94a3b8] rounded-full mb-3" />
-        {ownedHats.length === 0 && (
-          <p className="text-white/90 text-xs font-bold bg-black/30 rounded-xl px-3 py-2 mb-2">
-            {t("No hats yet. Grab a Witch Hat on Halloween 🎃 or buy some in the Shop.")}
+      {/* ===== Hat wall (right) ===== */}
+      <div className="absolute right-2 sm:right-4 top-24 bottom-24 w-[34vw] max-w-56 min-w-36 pointer-events-auto">
+        <div className="h-full flex flex-col rounded-3xl bg-[#1e3a8a]/75 border-2 border-white/20 backdrop-blur-sm p-2.5 shadow-2xl">
+          <p className="text-[10px] font-black uppercase tracking-widest text-blue-200 mb-2 flex items-center gap-1.5 shrink-0">
+            <Sparkles className="w-3.5 h-3.5" /> {t("Hats")}
           </p>
-        )}
-        <div className="flex flex-col gap-2.5 max-h-[52vh] overflow-y-auto no-scrollbar pr-1">
-          {ownedHats.map((hat) => {
-            const active = selected === hat.id;
-            return (
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-2 pr-0.5">
+            {ownedHats.length === 0 && (
+              <p className="text-white/85 text-[11px] font-bold bg-black/25 rounded-xl px-2.5 py-2">
+                {t("No hats yet. Grab a Witch Hat on Halloween 🎃 or buy some in the Shop.")}
+              </p>
+            )}
+            {ownedHats.map((hat) => (
               <button
                 key={hat.id}
                 onClick={() => choose(hat.id)}
-                className={`flex items-center gap-3 px-3 py-2 rounded-2xl border-2 transition-all cursor-pointer text-left ${
-                  active ? "bg-white border-[#fbbf24] shadow-lg scale-105" : "bg-white/20 border-white/25 hover:bg-white/35"
-                }`}
+                className={cardCls(selected === hat.id)}
               >
-                <span className="text-3xl">{hat.icon}</span>
-                <span className="font-black text-sm text-white">{t(hat.name)}</span>
-                {active && <Check className="w-4 h-4 text-[#f59e0b] ml-auto" />}
+                <span className="text-2xl shrink-0">{hat.icon}</span>
+                <span className="font-black text-xs text-white leading-tight">{t(hat.name)}</span>
+                {selected === hat.id && <Check className="w-4 h-4 text-[#f59e0b] ml-auto shrink-0" />}
               </button>
-            );
-          })}
-          {(ownedHats.length > 0) && (
-            <button
-              onClick={() => choose("none")}
-              className={`flex items-center gap-3 px-3 py-2 rounded-2xl border-2 transition-all cursor-pointer text-left ${
-                selected === "none" ? "bg-white border-[#fbbf24] shadow-lg scale-105" : "bg-white/20 border-white/25 hover:bg-white/35"
-              }`}
-            >
-              <span className="text-3xl">🚫</span>
-              <span className="font-black text-sm text-white">{t("No hat")}</span>
-              {selected === "none" && <Check className="w-4 h-4 text-[#f59e0b] ml-auto" />}
-            </button>
-          )}
-        </div>
-        {ownedOutfits.length > 0 && (
-          <div className="mt-3 border-t border-white/25 pt-2">
-            <p className="text-[10px] font-black uppercase tracking-widest text-white/70 mb-1.5">{t("Outfits (over the body)")}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {ownedOutfits.map((o) => (
-                <button
-                  key={o.id}
-                  onClick={() => chooseOutfit(o.id)}
-                  className={`flex items-center gap-1 rounded-xl border-2 px-2 py-1.5 text-[11px] font-black transition-all cursor-pointer ${
-                    selectedOutfit === o.id
-                      ? "bg-white border-[#fbbf24] text-[#3b2410] scale-105"
-                      : "bg-white/20 border-white/25 text-white hover:bg-white/35"
-                  }`}
-                >
-                  <span className="text-lg">{o.icon}</span> {t(o.name)}
-                </button>
-              ))}
+            ))}
+            {ownedHats.length > 0 && (
               <button
-                onClick={() => chooseOutfit("none")}
-                className={`rounded-xl border-2 px-2 py-1.5 text-[11px] font-black transition-all cursor-pointer ${
-                  selectedOutfit === "none"
-                    ? "bg-white border-[#fbbf24] text-[#3b2410]"
-                    : "bg-white/20 border-white/25 text-white hover:bg-white/35"
-                }`}
+                onClick={() => choose("none")}
+                className={cardCls(selected === "none")}
               >
-                🚫 {t("No outfit")}
+                <span className="text-2xl shrink-0">🚫</span>
+                <span className="font-black text-xs text-white leading-tight">{t("No hat")}</span>
+                {selected === "none" && <Check className="w-4 h-4 text-[#f59e0b] ml-auto shrink-0" />}
               </button>
-            </div>
+            )}
           </div>
-        )}
+        </div>
+      </div>
+
+      {/* ===== Bottom bar: drag hint + commit ===== */}
+      <div className="absolute bottom-4 inset-x-0 flex flex-col items-center gap-2 px-4">
+        <p className="text-white/75 text-[11px] font-bold flex items-center gap-1.5 drop-shadow pointer-events-none">
+          <Hand className="w-3.5 h-3.5" /> {t("Drag anywhere to turn {name}", { name: dogName })}
+        </p>
         <button
           onClick={() => {
             sound.playRewardFanfare();
             onConfirm(selected === "none" ? undefined : selected);
             onConfirmOutfit?.(selectedOutfit === "none" ? undefined : selectedOutfit);
           }}
-          className="mt-4 w-full flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#fbbf24] hover:bg-[#f59e0b] active:scale-95 text-[#3b2410] font-black text-sm shadow-xl transition-all cursor-pointer"
+          className="pointer-events-auto flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#fbbf24] hover:bg-[#f59e0b] active:scale-95 text-[#3b2410] font-black text-sm shadow-xl transition-all cursor-pointer"
         >
           <Shirt className="w-4 h-4" /> {t("Wear this look")}
         </button>

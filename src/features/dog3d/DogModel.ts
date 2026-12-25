@@ -71,6 +71,9 @@ export class Dog3D {
   private holidayHatGroup: THREE.Group | null = null;
   private holidayHatKind: "none" | "santa" | "party" = "none";
   private currentHolidayHat: string = "none";
+  // Closet hats that occupy the same head slot as the holiday hat — while
+  // one of these is worn, the seasonal hat steps aside instead of stacking.
+  private static readonly HAT_ACCESSORY_IDS = new Set(["tophat", "crown", "witchhat"]);
 
   // Segmented tail
   private tailBase!: THREE.Group;
@@ -784,13 +787,13 @@ export class Dog3D {
   public setHolidayHat(kind: "santa" | "party" | "none") {
     this.currentHolidayHat = kind;
     if (kind === "none") {
-      if (this.holidayHatGroup) this.holidayHatGroup.visible = false;
       this.holidayHatKind = "none";
+      this.applyHolidayHatVisibility();
       return;
     }
     // Already built the right hat? Just make sure it is on.
     if (this.holidayHatGroup && this.holidayHatKind === kind) {
-      this.holidayHatGroup.visible = true;
+      this.applyHolidayHatVisibility();
       return;
     }
     // (Re)build the requested hat
@@ -861,8 +864,16 @@ export class Dog3D {
       this.holidayHatGroup.rotation.z = 0.12;
     }
 
-    this.holidayHatGroup.visible = true;
     this.headMesh.add(this.holidayHatGroup);
+    this.applyHolidayHatVisibility();
+  }
+
+  /** The seasonal hat hides while a closet hat occupies the head slot. */
+  private applyHolidayHatVisibility() {
+    if (!this.holidayHatGroup) return;
+    const wearingClosetHat =
+      !!this.currentAccessoryId && Dog3D.HAT_ACCESSORY_IDS.has(this.currentAccessoryId);
+    this.holidayHatGroup.visible = this.currentHolidayHat !== "none" && !wearingClosetHat;
   }
 
   public setAccessory(accessoryId?: string) {
@@ -870,6 +881,7 @@ export class Dog3D {
     this.accessories.forEach((obj, key) => {
       obj.visible = key === accessoryId;
     });
+    this.applyHolidayHatVisibility();
   }
 
   private createLeg(

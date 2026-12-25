@@ -2811,38 +2811,95 @@ export class ParkScene {
     });
   }
 
-  // ===== Bedroom wardrobe: live 3D dog preview via the real model =====
+  // ===== Bedroom wardrobe: the blue dress-up room =====
+  // Pressing the bedroom closet drops Happy (and the camera) into a sealed
+  // blue room far away from the world: everything in frame is blue, Happy
+  // stands center stage, dragging turns him and nothing moves him.
   private wardSavedDogPos = new THREE.Vector3();
   private wardSavedCamPos = new THREE.Vector3();
   private wardSavedLook = new THREE.Vector3();
+  private wardSavedDogRotY = 0;
+  private wardrobeBlueRoom: THREE.Group | null = null;
+  private readonly WARD_ROOM_CENTER = new THREE.Vector3(500, 0, 500);
+
+  /** Sealed blue shell + floor + lights, built once and toggled. */
+  private buildWardrobeBlueRoom() {
+    if (this.wardrobeBlueRoom) {
+      this.wardrobeBlueRoom.visible = true;
+      return;
+    }
+    const c = this.WARD_ROOM_CENTER;
+    const g = new THREE.Group();
+    // Enclosing box (seen from inside): every pixel behind Happy is blue.
+    const shell = new THREE.Mesh(
+      new THREE.BoxGeometry(18, 12, 18),
+      new THREE.MeshBasicMaterial({ color: 0x1d4ed8, side: THREE.BackSide })
+    );
+    shell.position.set(c.x, 5.5, c.z);
+    g.add(shell);
+    // Blue floor with a lighter pool of light under Happy's paws.
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(8.6, 48),
+      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.95 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(c.x, 0.01, c.z);
+    floor.receiveShadow = true;
+    g.add(floor);
+    const pool = new THREE.Mesh(
+      new THREE.CircleGeometry(1.9, 40),
+      new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.5 })
+    );
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(c.x, 0.02, c.z);
+    g.add(pool);
+    // Own lights so the room is lit independently of the park sun.
+    const lamp = new THREE.PointLight(0xbfdbfe, 60, 30, 1.8);
+    lamp.position.set(c.x + 1.5, 5, c.z + 2.5);
+    g.add(lamp);
+    const fill = new THREE.PointLight(0x93c5fd, 30, 26, 2);
+    fill.position.set(c.x - 2.5, 3, c.z - 2);
+    g.add(fill);
+    this.wardrobeBlueRoom = g;
+    this.scene.add(g);
+  }
 
   public enterWardrobeView(onReady?: () => void) {
     this.wardrobeCamLock = true;
     this.wardSavedDogPos.copy(this.dog.group.position);
+    this.wardSavedDogRotY = this.dog.group.rotation.y;
     this.wardSavedCamPos.copy(this.camera.position);
-    // Stand Happy just in front of the open closet, facing the room.
-    this.dog.group.position.set(-4.5, 0, 2.3);
-    this.dog.group.rotation.y = Math.PI / 2; // face +X (out of the closet)
+    this.buildWardrobeBlueRoom();
+    // Happy stands center stage in the blue room, facing the camera (+Z).
+    const c = this.WARD_ROOM_CENTER;
+    this.walkTarget = null;
+    this.walkTargetMarker.visible = false;
+    this.dog.group.position.set(c.x, 0, c.z);
+    this.dog.group.rotation.y = 0;
     this.dog.setAction("idle", 0.5);
-    // Blue back-panel so the closet interior reads blue behind Happy.
-    if (!this.wardrobeBackPanel) {
-      this.wardrobeBackPanel = new THREE.Mesh(
-        new THREE.PlaneGeometry(3, 3),
-        new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 1 })
-      );
-      this.wardrobeBackPanel.rotation.y = Math.PI / 2;
-      this.upstairsGroup.add(this.wardrobeBackPanel);
-    }
-    this.wardrobeBackPanel.position.set(-5.9, 1.5, 2.3);
-    this.wardrobeBackPanel.visible = true;
-    setTimeout(() => onReady && onReady(), 700);
+    if (this.wardrobeBackPanel) this.wardrobeBackPanel.visible = false;
+    // Fly the camera from wherever it is into the sealed blue room.
+    this.camTween = {
+      active: true,
+      t: 0,
+      dur: 0.9,
+      fromPos: this.camera.position.clone(),
+      toPos: new THREE.Vector3(c.x + 0.2, 2.8, c.z + 6.6),
+      lookAt: new THREE.Vector3(c.x, 1.7, c.z),
+      onDone: () => onReady && onReady(),
+    };
+    sound.playPotReveal();
   }
 
   public exitWardrobeView() {
     this.wardrobeCamLock = false;
+    this.camTween.active = false;
+    if (this.wardrobeBlueRoom) this.wardrobeBlueRoom.visible = false;
     if (this.wardrobeBackPanel) this.wardrobeBackPanel.visible = false;
     this.dog.group.position.copy(this.wardSavedDogPos);
+    this.dog.group.rotation.y = this.wardSavedDogRotY;
     this.dog.setAction("idle", 0.5);
+    sound.playSoftWoof();
   }
 
   public wardrobeViewReady() {
@@ -5910,13 +5967,6 @@ export class ParkScene {
   }
 
   /** Zoom the camera up to the bedroom closet for the wardrobe. */
-  public zoomToCloset(onDone?: () => void) {
-    const p = this.upstairsClosetGroup.position.clone();
-    p.y = 1.3;
-    p.x += 0.4; // nudge toward the room so the camera isn't inside the wall
-    this.zoomToObject(p, onDone);
-  }
-
   public zoomToArcadeGame(gameId: string, onDone?: () => void) {
     const pos = this.arcadeMachinePos[gameId];
     if (!pos) {
@@ -13521,6 +13571,15 @@ export class ParkScene {
       const dx = e.clientX - this.prevMouseX;
       const dy = e.clientY - this.prevMouseY;
 
+      if (this.wardrobeCamLock) {
+        // Blue dress-up room: dragging spins Happy himself, the camera
+        // never moves and nothing walks anywhere.
+        this.dog.group.rotation.y += dx * 0.012;
+        this.prevMouseX = e.clientX;
+        this.prevMouseY = e.clientY;
+        return;
+      }
+
       if (this.activeTabletopGame) {
         // Orbit around the chessboard: spin horizontally + tilt vertically,
         // but never dip below the table or flip over the top.
@@ -13640,6 +13699,8 @@ export class ParkScene {
   private handleSceneClick(clientX: number, clientY: number) {
     // The highway ride is a pure cinematic — no world interaction mid-drive
     if (this.viewMode === "highway") return;
+    // Blue dress-up room: nothing is tappable except turning via drag.
+    if (this.wardrobeCamLock) return;
     // A full-screen React overlay (tabletop games / wardrobe) is on top.
     if (!this.inputEnabled) return;
     const dom = this.renderer.domElement;
@@ -14638,10 +14699,11 @@ export class ParkScene {
       return;
     }
     if (this.wardrobeCamLock) {
-      // Happy is a ~3-unit-tall model, so the shot has to stand well back to
-      // frame the whole dog — hat and head included — against the closet.
-      this.camera.position.set(0.2, 2.4, 4.2);
-      this.camera.lookAt(-4.2, 1.4, 2.1);
+      // Blue dress-up room: a fixed front-on shot of Happy center stage.
+      // Dragging turns HIM (see pointermove), the camera never moves.
+      const c = this.WARD_ROOM_CENTER;
+      this.camera.position.set(c.x + 0.2, 2.8, c.z + 6.6);
+      this.camera.lookAt(c.x, 1.7, c.z);
       return;
     }
     // Side view: the camera rides alongside so you clearly see the
