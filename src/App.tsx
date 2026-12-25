@@ -1628,13 +1628,15 @@ export default function App() {
       stampInteraction();
       setShowTVStudio(true);
     };
-    // Happy carries the morning newspaper in his mouth until you tap him.
-    // It stays visible so you can always tap it to read the news again.
-    scene.dog.setNewspaper(true);
+    // Happy carries the morning newspaper in his mouth until you tap him:
+    // tapping opens the paper AND takes it out of his mouth for good. A read
+    // issue never comes back — even across reloads.
+    scene.dog.setNewspaper(!statsRef.current.newspaperCollected);
     scene.onDogClicked = () => {
       const hadPaper = !statsRef.current.newspaperCollected;
       if (hadPaper) {
         setStats((prev) => ({ ...prev, newspaperCollected: true }));
+        scene.dog.setNewspaper(false);
         showToast(t("📰 Happy News is ready to read!"));
         sound.playRewardFanfare();
       }

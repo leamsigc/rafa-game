@@ -97,6 +97,10 @@ export class Dog3D {
   private currentOutfitId?: string;
   /** A folded newspaper carried in the mouth until the trainer takes it. */
   private newspaperGroup: THREE.Group | null = null;
+  // Take-away animation: once read, the paper lifts out of the mouth and
+  // away instead of riding in it forever.
+  private newspaperLeaving = false;
+  private newspaperLeaveT = 0;
 
   private breed: DogBreed = "golden";
   private collarColorHex: number = 0xe11d48; // Rose red collar
@@ -669,9 +673,22 @@ export class Dog3D {
     this.newspaperGroup = g;
   }
 
-  /** Show or hide the newspaper in Happy's mouth. */
+  /** Show the newspaper in Happy's mouth, or let the read issue fly away. */
   public setNewspaper(visible: boolean) {
-    if (this.newspaperGroup) this.newspaperGroup.visible = visible;
+    if (!this.newspaperGroup) return;
+    if (visible) {
+      this.newspaperLeaving = false;
+      this.newspaperLeaveT = 0;
+      this.newspaperGroup.position.set(0, -0.24, 0.92);
+      this.newspaperGroup.rotation.set(0.35, 0, 0.15);
+      this.newspaperGroup.scale.setScalar(1);
+      this.newspaperGroup.visible = true;
+      return;
+    }
+    // Nothing carried? Nothing to take. Mid-flight? Let it finish.
+    if (!this.newspaperGroup.visible || this.newspaperLeaving) return;
+    this.newspaperLeaving = true;
+    this.newspaperLeaveT = 0;
   }
 
   /**
@@ -957,6 +974,21 @@ export class Dog3D {
    * Update animations each frame (delta in seconds, elapsed time)
    */
   public update(delta: number, elapsed: number) {
+    // Newspaper take-away: lift out of the mouth, spin off, then hide for good.
+    if (this.newspaperLeaving && this.newspaperGroup) {
+      this.newspaperLeaveT += delta;
+      const t = this.newspaperLeaveT;
+      this.newspaperGroup.position.set(0, -0.24 + t * 1.5, 0.92 + t * 0.7);
+      this.newspaperGroup.rotation.z = 0.15 + t * 4;
+      this.newspaperGroup.scale.setScalar(Math.max(0.001, 1 - t * 1.7));
+      if (t > 0.6) {
+        this.newspaperLeaving = false;
+        this.newspaperGroup.visible = false;
+        this.newspaperGroup.position.set(0, -0.24, 0.92);
+        this.newspaperGroup.rotation.set(0.35, 0, 0.15);
+        this.newspaperGroup.scale.setScalar(1);
+      }
+    }
     this.actionProgress += delta;
     this.walkCycle += delta * 8;
     this.earTwitchTimer += delta;
