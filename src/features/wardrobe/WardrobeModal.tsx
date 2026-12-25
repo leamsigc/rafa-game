@@ -9,6 +9,9 @@ interface WardrobeModalProps {
   dogName: string;
   equippedAccessory?: string;
   ownedAccessories: string[];
+  /** Advent-door rewards live in their own list — merged in so every
+   *  outfit the player owns shows on the wall. */
+  ownedOutfitIds?: string[];
   /** Body outfits are a separate layer and can be worn with a hat. */
   equippedOutfit?: string;
   onPreviewOutfit?: (outfitId: string | undefined) => void;
@@ -31,6 +34,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
   dogName,
   equippedAccessory,
   ownedAccessories,
+  ownedOutfitIds = [],
   equippedOutfit,
   onPreviewOutfit,
   onConfirmOutfit,
@@ -39,13 +43,19 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
   onClose,
 }) => {
   const t = useT();
-  const ownedHats = HEAD_ACCESSORIES.filter((h) => ownedAccessories.includes(h.id));
+  // A hat counts as owned from any list, or simply because it is worn now.
+  const ownedHatIds = new Set<string>([
+    ...ownedAccessories,
+    ...(equippedAccessory ? [equippedAccessory] : []),
+  ]);
+  const ownedHats = HEAD_ACCESSORIES.filter((h) => ownedHatIds.has(h.id));
   const startsWithHat = equippedAccessory && HEAD_ACCESSORIES.some((h) => h.id === equippedAccessory);
   const [selected, setSelected] = useState<string | undefined>(
     startsWithHat ? equippedAccessory : "none"
   );
+  const ownedOutfitSet = new Set<string>([...ownedOutfitIds, ...ownedAccessories]);
   const ownedOutfits = CLOTHING_CATALOG.filter(
-    (c) => c.category === "body" && ownedAccessories.includes(c.id)
+    (c) => c.category === "body" && (ownedOutfitSet.has(c.id) || equippedOutfit === c.id)
   );
   const [selectedOutfit, setSelectedOutfit] = useState<string | undefined>(
     equippedOutfit && ownedOutfits.some((o) => o.id === equippedOutfit) ? equippedOutfit : "none"
@@ -64,8 +74,8 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
   const cardCls = (active: boolean) =>
     `flex items-center gap-2.5 px-2.5 py-2 rounded-2xl border-2 transition-all cursor-pointer text-left w-full ${
       active
-        ? "bg-white border-[#fbbf24] shadow-lg scale-[1.03]"
-        : "bg-white/15 border-white/25 hover:bg-white/30"
+        ? "bg-white border-[#fbbf24] shadow-lg scale-[1.03] text-[#1e3a8a]"
+        : "bg-white/15 border-white/25 hover:bg-white/30 text-white"
     }`;
 
   return (
@@ -108,7 +118,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
                 className={cardCls(selectedOutfit === o.id)}
               >
                 <span className="text-2xl shrink-0">{o.icon}</span>
-                <span className="font-black text-xs text-white leading-tight">{t(o.name)}</span>
+                <span className="font-black text-xs leading-tight">{t(o.name)}</span>
                 {selectedOutfit === o.id && <Check className="w-4 h-4 text-[#f59e0b] ml-auto shrink-0" />}
               </button>
             ))}
@@ -118,7 +128,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
                 className={cardCls(selectedOutfit === "none")}
               >
                 <span className="text-2xl shrink-0">🚫</span>
-                <span className="font-black text-xs text-white leading-tight">{t("No outfit")}</span>
+                <span className="font-black text-xs leading-tight">{t("No outfit")}</span>
                 {selectedOutfit === "none" && <Check className="w-4 h-4 text-[#f59e0b] ml-auto shrink-0" />}
               </button>
             )}
@@ -145,7 +155,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
                 className={cardCls(selected === hat.id)}
               >
                 <span className="text-2xl shrink-0">{hat.icon}</span>
-                <span className="font-black text-xs text-white leading-tight">{t(hat.name)}</span>
+                <span className="font-black text-xs leading-tight">{t(hat.name)}</span>
                 {selected === hat.id && <Check className="w-4 h-4 text-[#f59e0b] ml-auto shrink-0" />}
               </button>
             ))}
@@ -155,7 +165,7 @@ export const WardrobeModal: React.FC<WardrobeModalProps> = ({
                 className={cardCls(selected === "none")}
               >
                 <span className="text-2xl shrink-0">🚫</span>
-                <span className="font-black text-xs text-white leading-tight">{t("No hat")}</span>
+                <span className="font-black text-xs leading-tight">{t("No hat")}</span>
                 {selected === "none" && <Check className="w-4 h-4 text-[#f59e0b] ml-auto shrink-0" />}
               </button>
             )}

@@ -3058,7 +3058,15 @@ export default function App() {
     const item = getClothingItem(id);
     if (!item) return;
     const current = statsRef.current;
-    const owned = (current.ownedAccessories || []).includes(id);
+    // Outfits live in two lists: the boutique writes ownedAccessories, Advent
+    // door rewards write ownedOutfits. Count both (plus what he wears now).
+    const ownedAll = Array.from(
+      new Set([...(current.ownedAccessories || []), ...(current.ownedOutfits || [])])
+    );
+    const owned =
+      ownedAll.includes(id) ||
+      current.equippedOutfit === id ||
+      current.equippedAccessory === id;
 
     // Body outfits are their own layer, so a hat can stay on at the same time.
     if (item.category === "body") {
@@ -3081,7 +3089,7 @@ export default function App() {
         showToast(isEquipped ? t("Took off the {v1}.", { v1: t(item.name) }) : t("👕 Wearing the {v1}!", { v1: t(item.name) }));
       }
       parkSceneRef.current?.dog.setOutfit(isEquipped ? undefined : id);
-      parkSceneRef.current?.setClothingState(owned ? current.ownedAccessories || [] : [...(current.ownedAccessories || []), id], current.equippedAccessory);
+      parkSceneRef.current?.setClothingState(ownedAll.includes(id) ? ownedAll : [...ownedAll, id], current.equippedAccessory);
       return;
     }
 
@@ -3556,6 +3564,7 @@ export default function App() {
           dogName={stats.name}
           equippedAccessory={stats.equippedAccessory}
           ownedAccessories={stats.ownedAccessories || []}
+          ownedOutfitIds={stats.ownedOutfits || []}
           equippedOutfit={stats.equippedOutfit}
           onPreviewOutfit={(id) => parkSceneRef.current?.dog.setOutfit(id)}
           onConfirmOutfit={(id) => setStats((prev) => ({ ...prev, equippedOutfit: id }))}
