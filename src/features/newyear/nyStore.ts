@@ -2,6 +2,8 @@
  * Persistence for the New Year countdown week (Dec 27–31):
  * which friends Happy has called and whether the invite prompt has been shown.
  */
+import type { DogBreed } from "../../types/pet";
+
 const NY_KEY = "happy_newyear_v1";
 
 export interface NyState {
@@ -16,6 +18,9 @@ export interface NyFriend {
   name: string;
   number: string;
   emoji: string;
+  /** 3D identity for when the friend trots into the park. */
+  breed: DogBreed;
+  collar: string;
   /** What the friend says when they pick up. */
   reply: string;
 }
@@ -27,6 +32,8 @@ export const NY_FRIENDS: NyFriend[] = [
     name: "Bella",
     number: "555-PUP-1234",
     emoji: "🐕",
+    breed: "husky",
+    collar: "#0ea5e9",
     reply: "Woof! I'm grabbing treats and heading over! 🎉",
   },
   {
@@ -34,6 +41,8 @@ export const NY_FRIENDS: NyFriend[] = [
     name: "Max",
     number: "555-BOW-5678",
     emoji: "🐶",
+    breed: "chocolate",
+    collar: "#f97316",
     reply: "Best New Year's ever — on my way!! 🎆",
   },
   {
@@ -41,6 +50,8 @@ export const NY_FRIENDS: NyFriend[] = [
     name: "Coco",
     number: "555-ZOOM-9012",
     emoji: "🦮",
+    breed: "dalmatian",
+    collar: "#a855f7",
     reply: "I'll bring the confetti! See you at midnight! 🕛",
   },
   {
@@ -48,6 +59,8 @@ export const NY_FRIENDS: NyFriend[] = [
     name: "Rocky",
     number: "555-BOOP-3456",
     emoji: "🐕‍🦺",
+    breed: "corgi",
+    collar: "#22c55e",
     reply: "My tail hasn't stopped wagging since you called! 🎊",
   },
 ];

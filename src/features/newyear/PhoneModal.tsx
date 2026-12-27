@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { X, ChevronLeft } from "lucide-react";
+import { X, ChevronLeft, Phone, Camera, BookOpen } from "lucide-react";
 import confetti from "canvas-confetti";
 import { sound } from "../../utils/audio";
 import { useT, useLanguage } from "../i18n/I18nContext";
 import { getToday, todaySummaryText } from "../journal/dayJournal";
-import { NY_FRIENDS, loadNyState, markFriendInvited } from "./nyStore";
+import { NY_FRIENDS, loadNyState, markFriendInvited, type NyFriend } from "./nyStore";
 
 type PhoneView = "home" | "friends" | "journal";
 type CallStatus = "idle" | "calling" | "answered";
@@ -17,6 +17,8 @@ interface PhoneModalProps {
    *  right edge so Happy — phone raised, watching the screen — stays visible
    *  on the left. */
   variant?: "centered" | "side";
+  /** A friend picked up — summon them into the park. */
+  onFriendCalled?: (friend: NyFriend) => void;
 }
 
 function daysUntilNewYear(): number {
@@ -40,7 +42,7 @@ function initialCallStatuses(): Record<string, CallStatus> {
  * handset with three apps: call friends for the party, open the photo
  * album, and read today's journal.
  */
-export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpenPhotos, variant = "centered" }) => {
+export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpenPhotos, variant = "centered", onFriendCalled }) => {
   const t = useT();
   const language = useLanguage();
   const [view, setView] = useState<PhoneView>("home");
@@ -59,13 +61,17 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
   const isSide = variant === "side";
 
   const startCall = (id: string) => {
-    if (callStatus[id] !== "idle") return;
+    // Call whenever you like — only one ring per friend at a time.
+    if (callStatus[id] === "calling") return;
+    const friend = NY_FRIENDS.find((f) => f.id === id);
     sound.playPhoneRing();
     setCallStatus((prev) => ({ ...prev, [id]: "calling" }));
     const timer = window.setTimeout(() => {
       const state = markFriendInvited(id);
       setCallStatus((prev) => ({ ...prev, [id]: "answered" }));
       sound.playSelectDing();
+      // They picked up — a white circle shrinks and the friend is there!
+      if (friend) onFriendCalled?.(friend);
       if (state.invitedFriends.length >= NY_FRIENDS.length) {
         // The whole pack said yes — party confirmed!
         confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
@@ -109,8 +115,8 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
         <div
           className={
             isSide
-              ? "relative mx-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.9rem] bg-gradient-to-b from-indigo-950 via-slate-950 to-purple-950 text-slate-100"
-              : "relative mx-1.5 mb-1.5 flex h-[600px] max-h-[74vh] flex-col overflow-hidden rounded-[1.9rem] bg-gradient-to-b from-indigo-950 via-slate-950 to-purple-950 text-slate-100"
+              ? "relative mx-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.9rem] bg-gradient-to-b from-sky-500 via-blue-600 to-blue-800 text-slate-50"
+              : "relative mx-1.5 mb-1.5 flex h-[600px] max-h-[74vh] flex-col overflow-hidden rounded-[1.9rem] bg-gradient-to-b from-sky-500 via-blue-600 to-blue-800 text-slate-50"
           }
         >
           {/* Twinkling wallpaper stars */}
@@ -118,7 +124,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
             <span
               key={i}
               aria-hidden
-              className="pointer-events-none absolute z-0 text-[10px] text-yellow-100/70 animate-pulse"
+              className="pointer-events-none absolute z-0 text-[10px] text-white/70 animate-pulse"
               style={{
                 left: `${((i * 37) % 92) + 4}%`,
                 top: `${((i * 53) % 70) + 3}%`,
@@ -129,7 +135,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
             </span>
           ))}
           {/* Status bar */}
-          <div className="relative z-10 flex items-center justify-between px-4 pt-3 text-[11px] text-slate-300">
+          <div className="relative z-10 flex items-center justify-between px-4 pt-3 text-[11px] text-blue-100">
             <span>☎ {t("Happy Fone")}</span>
             <span>🌙 {t("New Year week")}</span>
             <span>🔋 82%</span>
@@ -165,42 +171,48 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
           <div className="relative z-10 flex-1 overflow-y-auto px-3 pb-3 pt-2">
             {view === "home" && (
               <div className="flex h-full flex-col">
-                <div className="rounded-2xl border border-indigo-400/30 bg-white/10 p-3 text-center">
+                <div className="rounded-2xl border border-white/25 bg-white/15 p-3 text-center shadow-lg shadow-blue-900/20 backdrop-blur-sm">
                   <p className="text-2xl">🌙🎆</p>
                   <p className="mt-1 text-sm font-semibold">{t("Always-night mode: ON")}</p>
-                  <p className="mt-0.5 text-xs text-indigo-200">
+                  <p className="mt-0.5 text-xs text-blue-100">
                     {days === 1
                       ? t("1 day to go — it's New Year's Eve!")
                       : t("{n} days to go until New Year!", { n: days })}
                   </p>
                 </div>
-                <div className="mt-4 grid grid-cols-3 gap-3">
+                <div className="mt-5 grid grid-cols-3 gap-3">
                   <button
                     onClick={() => openApp("friends")}
-                    className="flex flex-col items-center gap-1 rounded-2xl border border-emerald-300/25 bg-emerald-500/15 p-3 transition hover:bg-emerald-500/30 active:scale-95"
+                    className="group flex flex-col items-center gap-1.5"
                   >
-                    <span className="text-3xl">📞</span>
-                    <span className="text-xs font-medium">{t("Friends")}</span>
+                    <span className="flex h-14 w-14 items-center justify-center rounded-[1.2rem] bg-gradient-to-br from-emerald-400 to-teal-600 shadow-lg shadow-emerald-950/40 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl group-active:scale-90">
+                      <Phone className="h-6 w-6 text-white" strokeWidth={2.2} />
+                    </span>
+                    <span className="text-xs font-semibold text-white/95">{t("Friends")}</span>
                   </button>
                   <button
                     onClick={() => {
                       sound.playButtonTap();
                       onOpenPhotos();
                     }}
-                    className="flex flex-col items-center gap-1 rounded-2xl border border-rose-300/25 bg-rose-500/15 p-3 transition hover:bg-rose-500/30 active:scale-95"
+                    className="group flex flex-col items-center gap-1.5"
                   >
-                    <span className="text-3xl">📷</span>
-                    <span className="text-xs font-medium">{t("Photos")}</span>
+                    <span className="flex h-14 w-14 items-center justify-center rounded-[1.2rem] bg-gradient-to-br from-rose-400 to-pink-600 shadow-lg shadow-rose-950/40 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl group-active:scale-90">
+                      <Camera className="h-6 w-6 text-white" strokeWidth={2.2} />
+                    </span>
+                    <span className="text-xs font-semibold text-white/95">{t("Photos")}</span>
                   </button>
                   <button
                     onClick={() => openApp("journal")}
-                    className="flex flex-col items-center gap-1 rounded-2xl border border-amber-300/25 bg-amber-500/15 p-3 transition hover:bg-amber-500/30 active:scale-95"
+                    className="group flex flex-col items-center gap-1.5"
                   >
-                    <span className="text-3xl">📔</span>
-                    <span className="text-xs font-medium">{t("Journal")}</span>
+                    <span className="flex h-14 w-14 items-center justify-center rounded-[1.2rem] bg-gradient-to-br from-amber-400 to-orange-500 shadow-lg shadow-amber-950/40 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl group-active:scale-90">
+                      <BookOpen className="h-6 w-6 text-white" strokeWidth={2.2} />
+                    </span>
+                    <span className="text-xs font-semibold text-white/95">{t("Journal")}</span>
                   </button>
                 </div>
-                <p className="mt-4 text-center text-[11px] leading-relaxed text-indigo-200/80">
+                <p className="mt-4 text-center text-[11px] leading-relaxed text-blue-100/85">
                   {t("Call your friends to bring them to the New Year party! 🎉")}
                 </p>
                 {allInvited && (
@@ -229,24 +241,25 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold">{f.name}</p>
-                            <p className="text-[11px] text-slate-300">{f.number}</p>
+                            <p className="text-[11px] text-blue-100/80">{f.number}</p>
                           </div>
-                          {status === "idle" && (
-                            <button
-                              onClick={() => startCall(f.id)}
-                              className="rounded-full bg-emerald-500 px-3 py-1.5 text-xs font-bold text-emerald-950 transition hover:bg-emerald-400 active:scale-95"
-                            >
-                              📞 {t("Call")}
-                            </button>
-                          )}
-                          {status === "calling" && (
-                            <span className="animate-pulse text-[11px] font-semibold text-emerald-200">
+                          {status === "calling" ? (
+                            <span className="animate-pulse text-[11px] font-semibold text-emerald-100">
                               📞 {t("Calling…")}
                             </span>
-                          )}
-                          {status === "answered" && (
-                            <span className="text-[11px] font-semibold text-emerald-300">
-                              ✅ {t("Invited")}
+                          ) : (
+                            <span className="flex flex-col items-end gap-1">
+                              {status === "answered" && (
+                                <span className="text-[11px] font-semibold text-emerald-200">
+                                  ✅ {t("Invited")}
+                                </span>
+                              )}
+                              <button
+                                onClick={() => startCall(f.id)}
+                                className="rounded-full bg-emerald-500 px-3 py-1.5 text-xs font-bold text-emerald-950 shadow-md shadow-emerald-950/30 transition hover:bg-emerald-400 active:scale-95"
+                              >
+                                📞 {status === "answered" ? t("Call again") : t("Call")}
+                              </button>
                             </span>
                           )}
                         </div>
@@ -259,8 +272,8 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
                     );
                   })}
                 </ul>
-                <p className="text-center text-[11px] text-indigo-200/80">
-                  {t("Ring a friend and they'll trot right over! 🐾")}
+                <p className="text-center text-[11px] text-blue-100/85">
+                  {t("Call a friend whenever you like — they'll trot right over! 🐾")}
                 </p>
               </div>
             )}
@@ -287,7 +300,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
                     </div>
                     {notable.length > 0 && (
                       <div className="rounded-2xl border border-white/15 bg-white/5 p-3">
-                        <p className="text-[11px] uppercase tracking-wide text-slate-300">
+                        <p className="text-[11px] uppercase tracking-wide text-blue-100">
                           {t("Today's highlights")}
                         </p>
                         <ul className="mt-1 space-y-1 text-sm">
@@ -306,7 +319,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
                           </span>
                         ))}
                     </div>
-                    <p className="text-center text-[11px] text-indigo-200/80">
+                    <p className="text-center text-[11px] text-blue-100/85">
                       {t("More to come tonight — keep the adventures going! 🐾")}
                     </p>
                   </div>

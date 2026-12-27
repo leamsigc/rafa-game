@@ -4247,6 +4247,7 @@ export default function App() {
             handleClosePhone();
             setShowAlbum(true);
           }}
+          onFriendCalled={(f) => parkSceneRef.current?.summonFriend(f, stats.name)}
         />
       )}
       {/* New Year week first load: Happy asks to invite friends over */}

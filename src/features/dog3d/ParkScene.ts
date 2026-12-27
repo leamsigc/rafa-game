@@ -75,6 +75,26 @@ interface CityNpc {
   barkCooldown: number;
 }
 
+/**
+ * A friend summoned from the Happy Fone: a white circle shrinks to nothing
+ * at Happy's side and the friend appears there. They stand looking at each
+ * other while the friend says hello, then the friend goes for a stroll.
+ */
+interface ParkFriend {
+  id: string;
+  name: string;
+  model: Dog3D;
+  /** The stroll circles around the spot where the friend arrived. */
+  home: THREE.Vector3;
+  radius: number;
+  target: THREE.Vector3 | null;
+  /** Seconds of greeting left before the stroll begins. */
+  greet: number;
+  /** Seconds of idle before the next stroll target is picked. */
+  wait: number;
+  speed: number;
+}
+
 export class ParkScene {
   private container: HTMLElement;
   private scene: THREE.Scene;
@@ -335,6 +355,14 @@ export class ParkScene {
   private cityNpcs: CityNpc[] = [];
   private cityBubble: THREE.Sprite | null = null;
   private cityBubbleTimer = 0;
+
+  // ---- New Year week: friends summoned from the Happy Fone ----
+  private parkFriends: ParkFriend[] = [];
+  private friendBubble: THREE.Sprite | null = null;
+  private friendBubbleTimer = 0;
+  private friendBubbleFor: ParkFriend | null = null;
+  /** Shrinking white-circle summon effects; each fires onDone when gone. */
+  private summonEffects: { sprite: THREE.Sprite; t: number; onDone: () => void }[] = [];
   private npcTalkingIdx = -1;
 
   // ---- Birthday party mode (party hats, balloons, group scream) ----
@@ -11330,6 +11358,201 @@ export class ParkScene {
     this.showCityNpcBubble(npc);
   }
 
+  // =====================================================================
+  //  Happy Fone friends: ring a friend → white circle shrinks away → the
+  //  friend stands at Happy's side looking at each other → then strolls.
+  // =====================================================================
+
+  /**
+   * A friend answered the Happy Fone. A glowing white circle shrinks to
+   * nothing at Happy's side and the friend appears right there.
+   */
+  public summonFriend(
+    friend: { id: string; name: string; breed: DogBreed; collar: string },
+    dogName = "Happy"
+  ) {
+    // Already visiting? Trot back over and greet again — never stack doubles.
+    const existing = this.parkFriends.find((f) => f.id === friend.id);
+    if (existing) {
+      const spot = this.besideHappySpot();
+      existing.model.group.position.copy(spot);
+      existing.home.copy(spot);
+      existing.target = null;
+      existing.greet = 6;
+      this.faceEachOther(existing.model.group, spot);
+      existing.model.setAction("jump", 1.2);
+      sound.playSoftWoof();
+      this.showFriendGreeting(existing.name, dogName, spot);
+      return;
+    }
+
+    const spot = this.besideHappySpot();
+    // The summoning circle: a white glow that shrinks until nothing is left…
+    this.spawnSummonCircle(spot, () => {
+      // …and suddenly the friend is there, looking at Happy.
+      const model = new Dog3D(friend.breed, friend.collar);
+      model.group.scale.setScalar(0.85);
+      model.group.position.copy(spot);
+      this.faceEachOther(model.group, spot);
+      model.setAction("jump", 1.2);
+      sound.playSoftWoof();
+      this.scene.add(model.group);
+      this.parkFriends.push({
+        id: friend.id,
+        name: friend.name,
+        model,
+        home: spot.clone(),
+        radius: 2.6,
+        target: null,
+        greet: 6,
+        wait: 0,
+        speed: 0.8 + Math.random() * 0.3,
+      });
+      this.showFriendGreeting(friend.name, dogName, spot);
+    });
+  }
+
+  /** A spot just to Happy's left as the camera sees him. */
+  private besideHappySpot(): THREE.Vector3 {
+    const dogP = this.dog.group.position;
+    const viewDir = new THREE.Vector3().subVectors(dogP, this.camera.position);
+    viewDir.y = 0;
+    if (viewDir.lengthSq() < 1e-6) viewDir.set(0, 0, -1);
+    viewDir.normalize();
+    // Camera-left = up × viewDir.
+    const left = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), viewDir);
+    const spot = dogP.clone().addScaledVector(left, 1.55);
+    spot.y = 0;
+    return spot;
+  }
+
+  /** Point Happy and the visitor at each other so they're looking at one another. */
+  private faceEachOther(model: THREE.Object3D, spot: THREE.Vector3) {
+    const dogP = this.dog.group.position;
+    const dx = dogP.x - spot.x;
+    const dz = dogP.z - spot.z;
+    model.rotation.y = Math.atan2(dx, dz);
+    this.dog.group.rotation.y = Math.atan2(-dx, -dz);
+  }
+
+  /** A white glow that shrinks to nothing; onDone fires the moment it's gone. */
+  private spawnSummonCircle(spot: THREE.Vector3, onDone: () => void) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d")!;
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0, "rgba(255,255,255,0.95)");
+    grad.addColorStop(0.7, "rgba(255,255,255,0.55)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(canvas);
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
+    );
+    sprite.position.set(spot.x, 0.9, spot.z);
+    sprite.scale.setScalar(2.2);
+    this.scene.add(sprite);
+    this.summonEffects.push({ sprite, t: 0, onDone });
+  }
+
+  /** "Hello, {dog}! How are you?" — the visitor's greeting bubble. */
+  private showFriendGreeting(name: string, dogName: string, spot: THREE.Vector3) {
+    this.disposeSprite(this.friendBubble);
+    this.friendBubble = this.makeSpeechSprite({
+      canvasW: 560,
+      canvasH: 300,
+      lines: [
+        { text: `${name} 🐾`, size: 26, color: "#1d4ed8", bold: true },
+        { text: `Hello, ${dogName}!`, size: 44, color: "#111827", bold: true },
+        { text: "How are you?", size: 44, color: "#111827", bold: true },
+      ],
+    });
+    this.friendBubble.position.set(spot.x, 2.5, spot.z);
+    this.scene.add(this.friendBubble);
+    this.friendBubbleTimer = 6;
+    this.friendBubbleFor = this.parkFriends.find((f) => f.name === name) ?? null;
+  }
+
+  /** Summon circles shrink away; friends greet Happy, then stroll the park. */
+  private updateParkFriends(delta: number, elapsed: number) {
+    // Shrinking white circles.
+    for (let i = this.summonEffects.length - 1; i >= 0; i--) {
+      const fx = this.summonEffects[i];
+      fx.t += delta;
+      const k = Math.min(1, fx.t / 0.85);
+      fx.sprite.scale.setScalar(THREE.MathUtils.lerp(2.2, 0.02, k));
+      (fx.sprite.material as THREE.SpriteMaterial).opacity = 1 - k * k;
+      if (k >= 1) {
+        this.disposeSprite(fx.sprite);
+        this.summonEffects.splice(i, 1);
+        fx.onDone();
+      }
+    }
+
+    this.parkFriends.forEach((f) => {
+      f.model.update(delta, elapsed);
+      const pos = f.model.group.position;
+      if (f.greet > 0) {
+        // Standing face-to-face with Happy, mid-greeting.
+        f.greet -= delta;
+        this.faceEachOther(f.model.group, pos);
+        if (f.greet <= 0) {
+          f.model.setAction("idle");
+          f.wait = 0.4 + Math.random() * 1.2;
+        }
+        return;
+      }
+      if (f.target) {
+        // Strolling: trot to the next spot, turning to face the way.
+        const dx = f.target.x - pos.x;
+        const dz = f.target.z - pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.09) {
+          f.target = null;
+          f.wait = 1.8 + Math.random() * 4.5;
+          f.model.setAction("idle");
+        } else {
+          const step = Math.min(dist, f.speed * delta);
+          pos.x += (dx / dist) * step;
+          pos.z += (dz / dist) * step;
+          const targetAngle = Math.atan2(dx, dz);
+          f.model.group.rotation.y = THREE.MathUtils.lerp(
+            f.model.group.rotation.y,
+            targetAngle,
+            Math.min(1, delta * 4.5)
+          );
+          if (f.model.currentAction !== "run") f.model.setAction("run");
+        }
+      } else {
+        // Pausing between strolls — then pick a new spot in the little circle.
+        f.wait -= delta;
+        if (f.wait <= 0) {
+          const angle = Math.random() * Math.PI * 2;
+          const r = f.radius * (0.35 + Math.random() * 0.65);
+          f.target = new THREE.Vector3(
+            f.home.x + Math.sin(angle) * r,
+            0,
+            f.home.z + Math.cos(angle) * r
+          );
+        }
+      }
+    });
+
+    // The greeting bubble rides along above its friend, then fades away.
+    if (this.friendBubbleTimer > 0 && this.friendBubbleFor) {
+      this.friendBubbleTimer -= delta;
+      const p = this.friendBubbleFor.model.group.position;
+      this.friendBubble?.position.set(p.x, 2.5, p.z);
+      if (this.friendBubbleTimer <= 0) {
+        this.disposeSprite(this.friendBubble);
+        this.friendBubble = null;
+        this.friendBubbleFor = null;
+      }
+    }
+  }
+
   /** One big bubble over the plaza: ALL the dogs scream "Happy Birthday!" */
   private showPartyScream() {
     this.disposeSprite(this.partyBubble);
@@ -14903,15 +15126,18 @@ export class ParkScene {
         ? dogPos.clone().add(new THREE.Vector3(0, 0.9, 0))
         : this.cameraTarget;
       // Phone UI aside: slide the follow target screen-right so Happy lands in
-      // the left half while the Happy Fone panel owns the right edge.
+      // the left half while the Happy Fone panel owns the right edge. While a
+      // summoned friend is visiting, ease the slide back — the friend stands
+      // to Happy's left and both dogs need to stay on screen.
       if (target && this.phoneAside && this.followDog) {
         const viewDir = new THREE.Vector3().subVectors(target, this.camera.position);
         viewDir.y = 0;
         if (viewDir.lengthSq() > 1e-6) {
           viewDir.normalize();
+          const asideK = this.parkFriends.length > 0 ? 0.1 : 0.32;
           target.addScaledVector(
             new THREE.Vector3(-viewDir.z, 0, viewDir.x),
-            this.spherical.radius * 0.32
+            this.spherical.radius * asideK
           );
         }
       }
@@ -17113,6 +17339,8 @@ export class ParkScene {
       // Strolling city dog NPCs (they only woof!) + birthday party beats
       this.updateCityNpcs(delta, elapsed);
       this.updateBirthday(delta, elapsed);
+      // Friends summoned from the Happy Fone: greet, then stroll the park
+      this.updateParkFriends(delta, elapsed);
       // Café patrons chatter + barista idle animation
       this.updateCafe(delta, elapsed);
 
