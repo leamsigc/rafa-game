@@ -37,6 +37,7 @@ import {
   Milk,
   Pause,
   Swords,
+  Smartphone,
 } from "lucide-react";
 import { DogAction, HolidayId, PetStats, HouseRoom, HouseViewMode } from "../../types/pet";
 import { DogEmotion, getEmotionMeta } from "../emotions/emotion";
@@ -83,6 +84,8 @@ interface PetActionButtonsProps {
   albumCount?: number;
   /** Happy Collection: the card game — 100 3D dog cards, rip packs, duels, QR trades. */
   onOpenHappyCollection?: () => void;
+  /** Happy Fone: pull out the phone — friends, photos & the daily journal. */
+  onOpenPhone?: () => void;
   weather?: WeatherType;
   onCycleWeather?: () => void;
   /** Festive season — the weather widget shows holiday icons (❄️ at Christmas...). */
@@ -167,6 +170,7 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
   onOpenAlbum,
   albumCount = 0,
   onOpenHappyCollection,
+  onOpenPhone,
   weather = "sunny",
   onCycleWeather,
   holiday = "none",
@@ -621,6 +625,17 @@ export const PetActionButtons: React.FC<PetActionButtonsProps> = ({
               className="p-2.5 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md hover:from-violet-600 hover:to-fuchsia-600 active:scale-95 transition cursor-pointer"
             >
               <Layers className="w-4 h-4" />
+            </button>
+          )}
+
+          {/* Happy Fone: pull out the phone — Happy holds it up and watches the screen */}
+          {onOpenPhone && (
+            <button
+              onClick={onOpenPhone}
+              title={t("Happy Fone — pull out the phone and catch up with friends, photos & the journal!")}
+              className="p-2.5 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-md hover:from-sky-600 hover:to-indigo-700 active:scale-95 transition cursor-pointer"
+            >
+              <Smartphone className="w-4 h-4" />
             </button>
           )}
 

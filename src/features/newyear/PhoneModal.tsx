@@ -13,6 +13,10 @@ interface PhoneModalProps {
   dogName: string;
   onClose: () => void;
   onOpenPhotos: () => void;
+  /** "centered" = the shelf fone (full-screen modal). "side" = docked to the
+   *  right edge so Happy — phone raised, watching the screen — stays visible
+   *  on the left. */
+  variant?: "centered" | "side";
 }
 
 function daysUntilNewYear(): number {
@@ -36,7 +40,7 @@ function initialCallStatuses(): Record<string, CallStatus> {
  * handset with three apps: call friends for the party, open the photo
  * album, and read today's journal.
  */
-export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpenPhotos }) => {
+export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpenPhotos, variant = "centered" }) => {
   const t = useT();
   const language = useLanguage();
   const [view, setView] = useState<PhoneView>("home");
@@ -52,6 +56,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
   const days = daysUntilNewYear();
   const invitedCount = NY_FRIENDS.filter((f) => callStatus[f.id] === "answered").length;
   const allInvited = invitedCount === NY_FRIENDS.length;
+  const isSide = variant === "side";
 
   const startCall = (id: string) => {
     if (callStatus[id] !== "idle") return;
@@ -77,17 +82,37 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 animate-in fade-in duration-150"
+      className={
+        isSide
+          ? "fixed inset-0 z-50 flex items-center justify-end bg-black/20 p-2 pr-1.5 sm:pr-5 animate-in fade-in duration-150"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 animate-in fade-in duration-150"
+      }
       onClick={onClose}
     >
       <div
-        className="relative w-[350px] max-w-[94vw] rounded-[2.4rem] border-[6px] border-slate-800 bg-slate-950 shadow-2xl shadow-indigo-900/50 animate-in zoom-in-95 duration-200"
+        className={
+          isSide
+            ? "relative flex h-[min(94vh,780px)] w-[330px] sm:w-[352px] max-w-[94vw] flex-col rounded-[2.4rem] border-[6px] border-slate-800 bg-slate-950 shadow-2xl shadow-indigo-900/50 animate-in slide-in-from-right duration-200"
+            : "relative w-[350px] max-w-[94vw] rounded-[2.4rem] border-[6px] border-slate-800 bg-slate-950 shadow-2xl shadow-indigo-900/50 animate-in zoom-in-95 duration-200"
+        }
         onClick={(e) => e.stopPropagation()}
       >
         {/* Speaker grille */}
-        <div className="mx-auto my-2 h-1.5 w-16 rounded-full bg-slate-800" />
+        <div
+          className={
+            isSide
+              ? "mx-auto my-1.5 h-1.5 w-16 rounded-full bg-slate-800"
+              : "mx-auto my-2 h-1.5 w-16 rounded-full bg-slate-800"
+          }
+        />
         {/* Screen */}
-        <div className="relative mx-1.5 mb-1.5 flex h-[600px] max-h-[74vh] flex-col overflow-hidden rounded-[1.9rem] bg-gradient-to-b from-indigo-950 via-slate-950 to-purple-950 text-slate-100">
+        <div
+          className={
+            isSide
+              ? "relative mx-1.5 mb-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.9rem] bg-gradient-to-b from-indigo-950 via-slate-950 to-purple-950 text-slate-100"
+              : "relative mx-1.5 mb-1.5 flex h-[600px] max-h-[74vh] flex-col overflow-hidden rounded-[1.9rem] bg-gradient-to-b from-indigo-950 via-slate-950 to-purple-950 text-slate-100"
+          }
+        >
           {/* Twinkling wallpaper stars */}
           {Array.from({ length: 14 }).map((_, i) => (
             <span

@@ -736,6 +736,9 @@ export class ParkScene {
   private camFollowPos: THREE.Vector3 = new THREE.Vector3(0, 1.0, 0);
   private camSeeded: boolean = false;
   public followDog: boolean = true;
+  /** When the Happy Fone UI docks on the right edge (HUD phone button), the
+   *  follow cam slides its target so Happy stays visible on the left. */
+  public phoneAside = false;
   private timeOfDay: TimeOfDay = "day";
 
   // Animation frame loop
@@ -14899,6 +14902,19 @@ export class ParkScene {
       target = (this.followDog && dogPos)
         ? dogPos.clone().add(new THREE.Vector3(0, 0.9, 0))
         : this.cameraTarget;
+      // Phone UI aside: slide the follow target screen-right so Happy lands in
+      // the left half while the Happy Fone panel owns the right edge.
+      if (target && this.phoneAside && this.followDog) {
+        const viewDir = new THREE.Vector3().subVectors(target, this.camera.position);
+        viewDir.y = 0;
+        if (viewDir.lengthSq() > 1e-6) {
+          viewDir.normalize();
+          target.addScaledVector(
+            new THREE.Vector3(-viewDir.z, 0, viewDir.x),
+            this.spherical.radius * 0.32
+          );
+        }
+      }
     }
 
     if (!target) return;

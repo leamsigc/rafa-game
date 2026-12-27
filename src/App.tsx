@@ -410,6 +410,8 @@ export default function App() {
   const [showAlbum, setShowAlbum] = useState<boolean>(false);
   // New Year week: the hallway Happy Fone + the first-load invite prompt
   const [showPhone, setShowPhone] = useState<boolean>(false);
+  /** True when the fone was pulled out via the HUD phone button (side dock). */
+  const [phoneFromHud, setPhoneFromHud] = useState<boolean>(false);
   const [showNyInvite, setShowNyInvite] = useState<boolean>(false);
   const [showHappyCollection, setShowHappyCollection] = useState<boolean>(false);
   // The car's dashboard sat-nav: appears after Happy walks to the car and
@@ -1743,6 +1745,26 @@ export default function App() {
       setShowNyInvite(true);
     }
   }, []);
+
+  // HUD phone button: Happy pulls out his fone and watches the screen while
+  // the UI docks on the right edge — the camera slides him to the left so you
+  // see Happy with his phone AND the phone itself at the same time.
+  const handleOpenPhoneFromHud = () => {
+    sound.playButtonTap();
+    stampInteraction();
+    const scene = parkSceneRef.current;
+    scene?.dog.setPhoneMode(true);
+    if (scene) scene.phoneAside = true;
+    setPhoneFromHud(true);
+    setShowPhone(true);
+  };
+  const handleClosePhone = () => {
+    const scene = parkSceneRef.current;
+    scene?.dog.setPhoneMode(false);
+    if (scene) scene.phoneAside = false;
+    setPhoneFromHud(false);
+    setShowPhone(false);
+  };
 
   // Sync Breed & Collar color changes to 3D scene
   useEffect(() => {
@@ -3661,6 +3683,7 @@ export default function App() {
           stampInteraction();
           setShowHappyCollection(true);
         }}
+        onOpenPhone={handleOpenPhoneFromHud}
         albumCount={photos.length}
         weather={weather}
         onCycleWeather={handleCycleWeather}
@@ -4217,10 +4240,11 @@ export default function App() {
       {/* New Year week: Happy's phone — call friends, photos, daily journal */}
       {showPhone && (
         <PhoneModal
+          variant={phoneFromHud ? "side" : "centered"}
           dogName={stats.name}
-          onClose={() => setShowPhone(false)}
+          onClose={handleClosePhone}
           onOpenPhotos={() => {
-            setShowPhone(false);
+            handleClosePhone();
             setShowAlbum(true);
           }}
         />

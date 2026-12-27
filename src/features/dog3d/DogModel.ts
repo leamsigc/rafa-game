@@ -101,6 +101,11 @@ export class Dog3D {
   // away instead of riding in it forever.
   private newspaperLeaving = false;
   private newspaperLeaveT = 0;
+  /** The Happy Fone: pulled out beside the muzzle so Happy can watch the screen. */
+  private phoneGroup: THREE.Group | null = null;
+  private phoneMode = false;
+  /** 0→1 pull-out progress (the "raising the phone" animation); 1 = fully out. */
+  private phoneRaiseT = 1;
 
   private breed: DogBreed = "golden";
   private collarColorHex: number = 0xe11d48; // Rose red collar
@@ -615,6 +620,7 @@ export class Dog3D {
 
     this.buildOutfits();
     this.buildNewspaper();
+    this.buildPhone();
 
     if (this.currentAccessoryId) {
       this.setAccessory(this.currentAccessoryId);
@@ -689,6 +695,76 @@ export class Dog3D {
     if (!this.newspaperGroup.visible || this.newspaperLeaving) return;
     this.newspaperLeaving = true;
     this.newspaperLeaveT = 0;
+  }
+
+  /** Build the Happy Fone — a little glowing handset Happy raises beside his muzzle. */
+  private buildPhone() {
+    const g = new THREE.Group();
+    // Body: dark slab with a soft metallic sheen.
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.17, 0.33, 0.03),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.45 })
+    );
+    g.add(body);
+    // Screen: canvas-painted lock screen (clock + app tiles) that glows in the dark.
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#312e81");
+    grad.addColorStop(1, "#0f172a");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 256);
+    ctx.fillStyle = "#c7d2fe";
+    ctx.font = "bold 22px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("00:27", 64, 36);
+    const appColors = ["#34d399", "#fb7185", "#fbbf24", "#38bdf8"];
+    appColors.forEach((c, i) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(18 + (i % 2) * 52, 62 + Math.floor(i / 2) * 52, 40, 40);
+    });
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(44, 236, 40, 5);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.14, 0.29),
+      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })
+    );
+    screen.position.z = 0.017;
+    g.add(screen);
+    // Back camera dot.
+    const cam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.014, 0.01, 10),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.8 })
+    );
+    cam.rotation.x = Math.PI / 2;
+    cam.position.set(-0.05, 0.13, -0.017);
+    g.add(cam);
+
+    g.visible = false;
+    this.headMesh.add(g);
+    this.phoneGroup = g;
+  }
+
+  /** Pull the Happy Fone out (or put it away). While it's out, Happy watches the screen. */
+  public setPhoneMode(visible: boolean) {
+    if (!this.phoneGroup || this.phoneMode === visible) return;
+    this.phoneMode = visible;
+    if (visible) {
+      this.phoneRaiseT = 0;
+      this.phoneGroup.visible = true;
+      sound.playSelectDing();
+    } else {
+      this.phoneRaiseT = 1;
+      this.phoneGroup.visible = false;
+      // Put the raised paw back down immediately — some action poses don't
+      // reset leg rotation every frame, which would leave it stuck up.
+      this.frontLeftLeg.rotation.set(0, 0, 0);
+      sound.playButtonTap();
+    }
   }
 
   /**
@@ -1071,6 +1147,32 @@ export class Dog3D {
         break;
       default:
         this.animateIdle(elapsed);
+    }
+
+    // ── Happy Fone pose: the front paw comes up with the phone and Happy
+    // leans his head in to watch the screen (layered over the action pose).
+    if (this.phoneMode && this.phoneGroup) {
+      if (this.phoneRaiseT < 1) this.phoneRaiseT = Math.min(1, this.phoneRaiseT + delta / 0.45);
+      const k = 1 - Math.pow(1 - this.phoneRaiseT, 3); // ease-out cubic
+      const settled = this.phoneRaiseT >= 1;
+      const tap = settled ? Math.sin(elapsed * 5.2) : 0; // little "tapping the screen" bob
+      // Raised front paw (the +x side, same side as the phone) — a beg-paw
+      // hold so the floating handset reads as "held up".
+      this.frontLeftLeg.rotation.x = THREE.MathUtils.lerp(0, -1.35, k);
+      this.phoneGroup.position.set(
+        THREE.MathUtils.lerp(0.16, 0.42, k),
+        THREE.MathUtils.lerp(-0.62, -0.06, k),
+        THREE.MathUtils.lerp(0.34, 0.58, k) + tap * 0.012
+      );
+      this.phoneGroup.rotation.set(
+        THREE.MathUtils.lerp(0.45, -0.15, k),
+        THREE.MathUtils.lerp(-1.1, -0.5, k),
+        THREE.MathUtils.lerp(0.55, 0.24, k) + tap * 0.05
+      );
+      this.phoneGroup.scale.setScalar(THREE.MathUtils.lerp(0.55, 1.05, k));
+      // Head tilts toward the phone so he's clearly watching the screen.
+      this.headMesh.rotation.x += 0.14 * k;
+      this.headMesh.rotation.y += 0.38 * k;
     }
 
     // Auto-return to idle if duration elapsed
