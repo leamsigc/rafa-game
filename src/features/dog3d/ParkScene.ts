@@ -378,7 +378,11 @@ export class ParkScene {
   private finaleNextLaunchAt = 0;
   private finaleSong: HTMLAudioElement | null = null;
   /** CC0 starry-night HDRI (Poly Haven) swapped in behind the painted dome. */
-  private finaleSkyTex: THREE.Texture | null = null;
+  /** Shared CC0 night starfield (Poly Haven satara HDRI): clear nights and
+   *  the fireworks finale both draw from it; the painted dome stands in when
+   *  it's raining, snowing, or the file never loads. */
+  private nightSkyTex: THREE.Texture | null = null;
+  private nightSkyLoading = false;
   /** Warm cinematic fill from the camera side so the dogs read at night. */
   private finaleFillLight: THREE.DirectionalLight | null = null;
   private finaleSavedTime: TimeOfDay | null = null;
@@ -16799,6 +16803,9 @@ export class ParkScene {
     } else {
       this.applyGroundTint();
     }
+    // Weather and night interact: clear nights may step onto the HDRI
+    // starfield; wet and snowy nights fall back to their painted gradients.
+    this.applyNightSky();
   }
 
   private updatePrecipitation() {
@@ -17591,34 +17598,69 @@ export class ParkScene {
     // "credits": App owns the reel; endFinale() restores everything.
   }
 
-  /** The finale sky: a real CC0 starfield (Poly Haven HDRI) replaces the
-   *  painted dome so the fireworks bloom against genuine stars. If the HDRI
-   *  is missing the painted dome stays — the show never depends on it. */
-  private loadFinaleSky() {
-    if (this.finaleSkyTex) {
-      this.scene.background = this.finaleSkyTex;
-      // The raw HDRI is hot; dial it down so stars sit on a true night sky
-      // and the fireworks keep their contrast.
-      this.scene.backgroundIntensity = 0.3;
-      this.skyDome.visible = false;
-      return;
-    }
+  /** Loads the shared CC0 starfield once. Clear nights and the finale both
+   *  draw from it; if the file is missing the painted dome carries on and
+   *  neither ever depends on the HDRI arriving. */
+  private ensureNightSkyTex() {
+    if (this.nightSkyTex || this.nightSkyLoading) return;
+    this.nightSkyLoading = true;
     new HDRLoader().load(
       "/env/satara_night_2k.hdr",
       (tex) => {
         tex.mapping = THREE.EquirectangularReflectionMapping;
-        this.finaleSkyTex = tex;
-        if (this.finalePhase !== "idle") {
-          this.scene.background = tex;
-          this.scene.backgroundIntensity = 0.3;
-          this.skyDome.visible = false;
-        }
+        this.nightSkyTex = tex;
+        this.nightSkyLoading = false;
+        this.applyNightSky();
+        if (this.finalePhase !== "idle") this.applyFinaleSky();
       },
       undefined,
       () => {
-        // No HDRI on this install: keep the painted dome, carry on.
+        // No HDRI on this install: the painted dome carries on.
+        this.nightSkyLoading = false;
       }
     );
+  }
+
+  /** Clear nights trade the painted dome for the real starfield. Rainy and
+   *  snowy nights keep their moody painted gradients (stars behind rain read
+   *  wrong), and the finale owns the sky while it runs. */
+  private applyNightSky() {
+    if (this.finalePhase !== "idle") return;
+    const clearNight =
+      this.timeOfDay === "night" && this.weather !== "rainy" && this.weather !== "snowy";
+    if (!clearNight) {
+      this.scene.background = null;
+      this.scene.backgroundIntensity = 1;
+      this.skyDome.visible = true;
+      return;
+    }
+    if (!this.nightSkyTex) {
+      // First clear night of the session: fetch the starfield. The painted
+      // dome stays up until it lands — or forever if the file is missing.
+      this.ensureNightSkyTex();
+      return;
+    }
+    this.scene.background = this.nightSkyTex;
+    // The raw HDRI is hot; dial it down so stars sit on a true night sky.
+    this.scene.backgroundIntensity = 0.3;
+    this.skyDome.visible = false;
+  }
+
+  /** The finale sky always wants the starfield, rain or shine, so the
+   *  fireworks bloom against genuine stars. */
+  private applyFinaleSky() {
+    if (!this.nightSkyTex) return;
+    this.scene.background = this.nightSkyTex;
+    this.scene.backgroundIntensity = 0.3;
+    this.skyDome.visible = false;
+  }
+
+  private loadFinaleSky() {
+    if (this.nightSkyTex) {
+      this.applyFinaleSky();
+      return;
+    }
+    this.ensureNightSkyTex();
   }
 
   /** The finale song: the user's track, played from the first bloom on. */
@@ -17656,11 +17698,9 @@ export class ParkScene {
     if (this.finalePhase === "idle") return;
     this.finalePhase = "idle";
     this.onFinaleCinematic?.(false);
-    // Hand the sky back: painted dome returns, HDRI steps aside (it stays
-    // cached so the next finale swaps in instantly).
-    this.scene.background = null;
-    this.scene.backgroundIntensity = 1;
-    this.skyDome.visible = true;
+    // Hand the sky back to whatever the current time and weather ask for —
+    // a clear night steps straight back onto the cached starfield.
+    this.applyNightSky();
     if (this.finaleFillLight) {
       this.scene.remove(this.finaleFillLight, this.finaleFillLight.target);
       this.finaleFillLight = null;
