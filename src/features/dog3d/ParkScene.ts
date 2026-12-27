@@ -377,7 +377,6 @@ export class ParkScene {
   private finaleT = 0;
   private finaleNextLaunchAt = 0;
   private finaleSong: HTMLAudioElement | null = null;
-  /** CC0 starry-night HDRI (Poly Haven) swapped in behind the painted dome. */
   /** Shared CC0 night starfield (Poly Haven satara HDRI): clear nights and
    *  the fireworks finale both draw from it; the painted dome stands in when
    *  it's raining, snowing, or the file never loads. */
@@ -386,11 +385,15 @@ export class ParkScene {
   /** Warm cinematic fill from the camera side so the dogs read at night. */
   private finaleFillLight: THREE.DirectionalLight | null = null;
   private finaleSavedTime: TimeOfDay | null = null;
-  private finaleCamSave: {
-    phi: number;
-    radius: number;
-    target: THREE.Vector3;
-  } | null = null;
+  /** Sky-only finale camera: eases from the normal park view up to a
+   *  near-zenith shot so the frame holds nothing but stars and firework dots. */
+  private finaleSkyFrom: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  private finaleSkyPos = new THREE.Vector3();
+  private finaleSkyBlend = 0;
+  private finaleSkyAz = 0;
+  private finaleBarrageDone = false;
+  /** Credits playback rate that makes the reel finish with the finale song. */
+  public finaleCreditsRate = 0.27;
   private npcTalkingIdx = -1;
 
   // ---- Birthday party mode (party hats, balloons, group scream) ----
@@ -14032,6 +14035,8 @@ export class ParkScene {
 
     dom.addEventListener("wheel", (e) => {
       e.preventDefault();
+      // The finale's sky camera owns the view; zoom input cannot move it.
+      if (this.finalePhase !== "idle") return;
       // During a tabletop game the wheel zooms in/out around the board only.
       if (this.activeTabletopGame) {
         this.ttSpherical.radius = THREE.MathUtils.clamp(
@@ -15068,6 +15073,12 @@ export class ParkScene {
   };
 
   private updateCameraPosition(delta = 1 / 60) {
+    // The finale owns the camera: tip up from the dogs' side until the whole
+    // frame is sky, with nothing of the park left in view.
+    if (this.finalePhase !== "idle") {
+      this.finaleSkyCamera(delta);
+      return;
+    }
     // A zoom tween owns the camera while active (portal into machines)
     if (this.camTween.active) return;
     // Tabletop play: a free orbit around the board so the player can spin
@@ -15185,6 +15196,46 @@ export class ParkScene {
     // Never let the interior camera slip outside the walls (no more void!)
     this.confineCameraToRoom();
     this.camera.lookAt(this.camFollowPos);
+  }
+
+  /** The sky-only finale shot: from low beside the two dogs, tilt smoothly
+   *  up to a near-zenith view (80°→84°) so the treeline and buildings drop
+   *  out of frame and the rockets' rising dots fill the entire screen. */
+  private finaleSkyCamera(delta: number) {
+    const mid = this.dog.group.position.clone();
+    if (this.parkFriends[0]) {
+      mid.lerp(this.parkFriends[0].model.group.position, 0.5);
+    }
+    const skyPos = this.finaleSkyPos;
+    const elev = THREE.MathUtils.degToRad(80 + Math.min(4, this.finaleT * 0.4));
+    const az = this.finaleSkyAz + Math.min(0.24, this.finaleT * 0.024);
+    const look = new THREE.Vector3(
+      skyPos.x + Math.cos(az) * Math.cos(elev) * 20,
+      skyPos.y + Math.sin(elev) * 20,
+      skyPos.z + Math.sin(az) * Math.cos(elev) * 20
+    );
+    // Smoothstep over the gaze beat: the park sweeps upward and hands the
+    // whole screen to the sky before the first rockets burst.
+    this.finaleSkyBlend = Math.min(1, this.finaleSkyBlend + delta / 1.4);
+    const k = this.finaleSkyBlend * this.finaleSkyBlend * (3 - 2 * this.finaleSkyBlend);
+    if (this.finaleSkyFrom) {
+      this.camera.position.lerpVectors(this.finaleSkyFrom.pos, skyPos, k);
+      const lookAt = new THREE.Vector3().lerpVectors(this.finaleSkyFrom.look, look, k);
+      this.camera.lookAt(lookAt);
+    } else {
+      this.camera.position.copy(skyPos);
+      this.camera.lookAt(look);
+    }
+    // Keep the warm fill following the shot so the upturned muzzles read
+    // during the first beat, before the sky takes over completely.
+    if (this.finaleFillLight) {
+      this.finaleFillLight.position.set(skyPos.x + 2, skyPos.y + 4, skyPos.z + 2);
+      this.finaleFillLight.target.position.set(mid.x, mid.y + 1.1, mid.z);
+    }
+    // Once the tilt is finished, render only layer 1: the HDRI background
+    // and the firework dots. No roof, branch or pole can ever cut into the
+    // sky-only frame, wherever the dogs happen to be standing.
+    this.camera.layers.set(this.finaleSkyBlend > 0.85 ? 1 : 0);
   }
 
   /**
@@ -17172,24 +17223,11 @@ export class ParkScene {
     let x: number;
     let z: number;
     if (aimed) {
-      const camDir = new THREE.Vector3().subVectors(
-        this.cameraTarget,
-        this.camera.position
-      );
-      camDir.y = 0;
-      if (camDir.lengthSq() < 1e-6) camDir.set(0, 0, -1);
-      camDir.normalize();
-      const side = new THREE.Vector3(-camDir.z, 0, camDir.x);
-      const base = this.dog.group.position.clone();
-      if (this.parkFriends[0]) {
-        base.lerp(this.parkFriends[0].model.group.position, 0.5);
-      }
-      const p = base
-        .clone()
-        .addScaledVector(camDir, 4 + Math.random() * 7)
-        .addScaledVector(side, (Math.random() - 0.5) * 12);
-      x = p.x;
-      z = p.z;
+      // Sky-only finale: launch from right around the upward-looking camera
+      // so every dot trail climbs straight into the middle of the frame.
+      const cam = this.camera.position;
+      x = cam.x + (Math.random() - 0.5) * 7;
+      z = cam.z + (Math.random() - 0.5) * 7;
     } else {
       const angle = Math.random() * Math.PI * 2;
       const radius = 9 + Math.random() * 20;
@@ -17202,13 +17240,14 @@ export class ParkScene {
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 })
     );
     mesh.position.set(x, 0.6, z);
-    // Finale bursts bloom in the camera's upper frame, over the dogs.
-    const targetY = aimed ? 7 + Math.random() * 4 : 13 + Math.random() * 13;
-    const climbTime = 1.15 + Math.random() * 0.45;
+    mesh.layers.enable(1); // visible to the sky-only finale camera
+    // Finale bursts bloom high overhead, at 65°–85° above the viewer.
+    const targetY = aimed ? 12 + Math.random() * 10 : 13 + Math.random() * 13;
+    const climbTime = aimed ? 1.25 + Math.random() * 0.5 : 1.15 + Math.random() * 0.45;
     const vel = new THREE.Vector3(
-      (Math.random() - 0.5) * 1.6,
+      (Math.random() - 0.5) * (aimed ? 0.9 : 1.6),
       (targetY - 0.6 + 1.1 * climbTime * climbTime) / climbTime,
-      (Math.random() - 0.5) * 1.6
+      (Math.random() - 0.5) * (aimed ? 0.9 : 1.6)
     );
     this.fwGroup.add(mesh);
     this.fwRockets.push({ mesh, vel, targetY, trailAt: 0 });
@@ -17217,7 +17256,7 @@ export class ParkScene {
    *  finale show: more sparks, bigger dots, and a mix of colours per burst. */
   private explodeFirework(at: THREE.Vector3, color: number, grand = false) {
     if (!this.fwGroup) return;
-    const count = grand ? 150 : 90;
+    const count = grand ? 200 : 90;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const vel = new Float32Array(count * 3);
@@ -17254,7 +17293,7 @@ export class ParkScene {
     geom.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     const mat = new THREE.PointsMaterial({
-      size: grand ? 1.15 : 0.9,
+      size: grand ? 0.72 : 0.9,
       map: this.getFwSparkTexture(),
       vertexColors: true,
       transparent: true,
@@ -17265,9 +17304,19 @@ export class ParkScene {
     });
     const points = new THREE.Points(geom, mat);
     points.frustumCulled = false;
+    points.layers.enable(1); // visible to the sky-only finale camera
     this.fwGroup.add(points);
-    const maxLife = 1.9;
-    this.fwBursts.push({ points, mat, vel, life: maxLife, maxLife, grav: 3.4 });
+    // Grand dots hang in the sky longer and fall gently, so volleys stack
+    // into a crescendo of colour instead of vanishing in a blink.
+    const maxLife = grand ? 2.7 : 1.9;
+    this.fwBursts.push({
+      points,
+      mat,
+      vel,
+      life: maxLife,
+      maxLife,
+      grav: grand ? 1.6 : 3.4,
+    });
     sound.playFireworkBoom();
   }
 
@@ -17275,7 +17324,7 @@ export class ParkScene {
    *  that hangs in the air and fades, so the climb reads as a streak of light. */
   private spawnFireworkTrail(at: THREE.Vector3, color: number) {
     if (!this.fwGroup) return;
-    const count = 9;
+    const count = 14;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const vel = new Float32Array(count * 3);
@@ -17297,7 +17346,7 @@ export class ParkScene {
     geom.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     const mat = new THREE.PointsMaterial({
-      size: 0.55,
+      size: 0.42,
       map: this.getFwSparkTexture(),
       vertexColors: true,
       transparent: true,
@@ -17308,9 +17357,10 @@ export class ParkScene {
     });
     const points = new THREE.Points(geom, mat);
     points.frustumCulled = false;
+    points.layers.enable(1); // visible to the sky-only finale camera
     this.fwGroup.add(points);
-    const maxLife = 0.55;
-    this.fwBursts.push({ points, mat, vel, life: maxLife, maxLife, grav: 0.35 });
+    const maxLife = 0.85;
+    this.fwBursts.push({ points, mat, vel, life: maxLife, maxLife, grav: 0.25 });
   }
   /** Rockets climb, burst into colour showers, and fade — all night long. */
   private updateFireworks(delta: number, elapsed: number) {
@@ -17331,7 +17381,7 @@ export class ParkScene {
       r.vel.y -= 2.2 * delta; // gentle deceleration on the way up
       r.trailAt -= delta;
       if (r.trailAt <= 0) {
-        r.trailAt = 0.05;
+        r.trailAt = 0.035;
         this.spawnFireworkTrail(
           r.mesh.position,
           (r.mesh.material as THREE.MeshBasicMaterial).color.getHex()
@@ -17397,166 +17447,37 @@ export class ParkScene {
     // The song rises with the look-up — first notes as the muzzles tip up.
     this.startFinaleSong();
     this.onFinaleCinematic?.(true);
-    // Remember the camera so the show can hand it back afterwards.
-    this.finaleCamSave = {
-      phi: this.spherical.phi,
-      radius: this.spherical.radius,
-      target: this.cameraTarget.clone(),
-    };
     // Both dogs tip their muzzles up to the bright sky.
     this.dog.skyGaze = true;
     this.parkFriends.forEach((f) => (f.model.skyGaze = true));
-    // Frame the sky: camera just above head height, tilted up at a point
-    // over the two dogs — dogs at the bottom of the frame, the rockets'
-    // whole climb and every bloom filling the sky above them.
     const mid = this.dog.group.position.clone();
     if (this.parkFriends[0]) {
       mid.lerp(this.parkFriends[0].model.group.position, 0.5);
     }
-    const targetY = 3.3;
-    this.cameraTarget.set(mid.x, targetY, mid.z);
-    // Pick the viewing azimuth: the park edge is ringed with trees, and a
-    // camera dropped in one of them sees nothing but black canopy. Sweep
-    // out from the current direction and take the first one whose
-    // sight-line to the dogs clears every prop.
-    const R = 10.5;
-    const camY = 1.2;
-    const dy = camY - targetY;
-    const horiz = Math.sqrt(Math.max(1, R * R - dy * dy));
-    const az0 = Math.atan2(
+    // Low viewpoint right beside the dogs. The layer switch in
+    // finaleSkyCamera() hides roofs, branches and every other park prop,
+    // so no overhead-clearance scan is needed here.
+    this.finaleSkyPos.set(mid.x + 0.5, 0.95, mid.z + 0.7);
+    // Fireworks already in flight (countdown week) must also show on the
+    // sky-only layer.
+    this.fwGroup?.traverse((o) => o.layers.enable(1));
+    // From wherever the camera is now, tip smoothly up from the dogs' side
+    // until the whole frame is sky. The orbit state stays untouched, so
+    // ending the finale hands the ordinary park view straight back.
+    const lookDir = this.camera.getWorldDirection(new THREE.Vector3());
+    this.finaleSkyFrom = {
+      pos: this.camera.position.clone(),
+      look: this.camera.position.clone().addScaledVector(lookDir, 12),
+    };
+    this.finaleSkyBlend = 0;
+    this.finaleBarrageDone = false;
+    this.finaleSkyAz = Math.atan2(
       this.camera.position.x - mid.x,
       this.camera.position.z - mid.z
     );
-    // Blockers: every solid prop in the park — barns and buildings included
-    // (a sphere-size cap once let the camera hide *inside* a barn). The dogs
-    // and their visitor are excluded by identity; they're meant to be in shot.
-    const castGroups = new Set<THREE.Object3D>([
-      this.dog.group,
-      ...this.parkFriends.map((f) => f.model.group),
-    ]);
-    const isCast = (o: THREE.Object3D | null): boolean => {
-      for (let a = o; a; a = a.parent) if (castGroups.has(a)) return true;
-      return false;
-    };
-    const blockers: { m: THREE.Mesh; c: THREE.Vector3; r: number; box: THREE.Box3 }[] = [];
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.geometry || isCast(o)) return;
-      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-      const bs = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld);
-      // No size cap: barns and houses count as blockers. Only ground and
-      // sky dome (huge spheres) are skipped — their boxes would swallow
-      // the whole park.
-      if (bs.radius < 0.2 || bs.radius > 60 || bs.center.y > 14) return;
-      blockers.push({
-        m,
-        c: bs.center.clone(),
-        r: bs.radius,
-        box: new THREE.Box3().setFromObject(m),
-      });
-    });
-    const blockerMeshes = blockers.map((b) => b.m);
-    // Sight-lines: each dog's head plus a point between the dogs at chest
-    // height. The frame has to show all of them — sky and all.
-    const sightPts: THREE.Vector3[] = [
-      this.dog.group.position.clone().add(new THREE.Vector3(0, 1.45, 0)),
-      new THREE.Vector3(mid.x, 2.1, mid.z),
-    ];
-    for (const f of this.parkFriends) {
-      sightPts.push(
-        f.model.group.position.clone().add(new THREE.Vector3(0, 1.45, 0))
-      );
-    }
-    const ray = new THREE.Raycaster();
-    const dirV = new THREE.Vector3();
-    // Score a candidate camera position: hard-fail if the camera would sit
-    // inside a prop or any sight-line is blocked; otherwise prefer the open
-    // sky (biggest angular gap to nearby props) with a nudge back toward the
-    // current view so the swing stays short.
-    const scoreAt = (az: number) => {
-      const C = new THREE.Vector3(
-        mid.x + Math.sin(az) * horiz,
-        camY,
-        mid.z + Math.cos(az) * horiz
-      );
-      for (const ob of blockers) {
-        // Exact world-box test: a bounding SPHERE overestimates boxy
-        // buildings, so a sphere test would veto every view of the park
-        // from near the barn.
-        const b = ob.box;
-        if (
-          C.x > b.min.x - 0.5 && C.x < b.max.x + 0.5 &&
-          C.y > b.min.y - 0.5 && C.y < b.max.y + 0.5 &&
-          C.z > b.min.z - 0.5 && C.z < b.max.z + 0.5
-        )
-          return { ok: false, hits: 99, margin: -99 };
-      }
-      let hits = 0;
-      for (const P of sightPts) {
-        dirV.subVectors(P, C);
-        const len = dirV.length();
-        dirV.normalize();
-        ray.set(C, dirV);
-        ray.far = len - 0.7;
-        if (ray.intersectObjects(blockerMeshes, false).length > 0) hits++;
-      }
-      if (hits > 0) return { ok: false, hits, margin: -hits };
-      let vx = mid.x - C.x;
-      let vy = 2.1 - C.y;
-      let vz = mid.z - C.z;
-      const vl = Math.hypot(vx, vy, vz) || 1;
-      vx /= vl;
-      vy /= vl;
-      vz /= vl;
-      let worst = Infinity;
-      for (const ob of blockers) {
-        if (ob.r > 8) continue; // big scenery shapes the horizon, not the shot
-        const ox = ob.c.x - C.x;
-        const oy = ob.c.y - C.y;
-        const oz = ob.c.z - C.z;
-        const dist = Math.hypot(ox, oy, oz);
-        if (dist > 16) continue;
-        const cosA = (ox * vx + oy * vy + oz * vz) / dist;
-        const ang = Math.acos(Math.max(-1, Math.min(1, cosA)));
-        const angR = Math.asin(Math.min(1, ob.r / dist));
-        worst = Math.min(worst, ang - angR);
-      }
-      const margin = worst === Infinity ? 1 : worst;
-      return { ok: true, hits: 0, margin: margin - Math.abs(az - az0) * 0.01 };
-    };
-    let bestAz = az0;
-    let best = scoreAt(az0);
-    for (let k = 1; k <= 12; k++) {
-      for (const az of [az0 + (k * Math.PI) / 12, az0 - (k * Math.PI) / 12]) {
-        const s = scoreAt(az);
-        const better = s.ok !== best.ok ? s.ok : s.ok ? s.margin > best.margin : s.hits < best.hits;
-        if (better) {
-          best = s;
-          bestAz = az;
-        }
-      }
-    }
-    // Convert the chosen viewpoint into the orbit params the camera eases on,
-    // unwrapped to the nearest turn so the swing is always the short way.
-    const off = new THREE.Vector3(
-      Math.sin(bestAz) * horiz,
-      dy,
-      Math.cos(bestAz) * horiz
-    );
-    this.spherical.setFromVector3(off);
-    this.spherical.radius = R;
-    const curTheta = this.camSmoothSpherical?.theta ?? this.spherical.theta;
-    while (this.spherical.theta - curTheta > Math.PI)
-      this.spherical.theta -= Math.PI * 2;
-    while (this.spherical.theta - curTheta < -Math.PI)
-      this.spherical.theta += Math.PI * 2;
-    // A warm fill from the camera side: fireworks are points of light, not
-    // lamps, so without this the dogs are silhouettes against the sky.
-    const camPos = new THREE.Vector3()
-      .setFromSpherical(this.spherical)
-      .add(new THREE.Vector3(mid.x, targetY, mid.z));
+    // A warm fill so the upturned muzzles read during the opening tilt.
     const fill = new THREE.DirectionalLight(0xffd9a8, 0.5);
-    fill.position.set(camPos.x, camPos.y + 1.6, camPos.z);
+    fill.position.set(mid.x + 2, 5, mid.z + 2);
     fill.target.position.set(mid.x, mid.y + 1.1, mid.z);
     this.scene.add(fill, fill.target);
     this.finaleFillLight = fill;
@@ -17581,16 +17502,24 @@ export class ParkScene {
       return;
     }
     if (this.finalePhase === "show") {
-      // A slow cinematic push-in across the nine seconds of the show.
-      if (this.spherical.radius > 9.6) {
-        this.spherical.radius = Math.max(9.6, this.spherical.radius - delta * 0.12);
-      }
+      // Crescendo of dots: volleys come faster and grow bigger across the
+      // show, then a grand barrage fills the sky before the reel begins.
+      const p = Math.min(1, this.finaleT / 9.5);
       if (this.finaleT >= this.finaleNextLaunchAt) {
-        this.finaleNextLaunchAt = this.finaleT + 0.8 + Math.random() * 0.7;
-        this.launchFireworkRocket(true);
-        if (Math.random() < 0.45) this.launchFireworkRocket(true);
+        this.finaleNextLaunchAt = this.finaleT + 0.72 - p * 0.5;
+        const volley = 1 + Math.floor(p * 3);
+        for (let i = 0; i < volley; i++) this.launchFireworkRocket(true);
+      }
+      if (this.finaleT > 8.6 && !this.finaleBarrageDone) {
+        this.finaleBarrageDone = true;
+        for (let i = 0; i < 7; i++) this.launchFireworkRocket(true);
       }
       if (this.finaleT > 9.5) {
+        // Slow the 10.93s reel so its last frame lands with the last note
+        // of the 50.7s song (~0.27x — nearly four times slower than normal).
+        const songDur = this.finaleSong?.duration || 50.7;
+        const remaining = Math.max(8, songDur - (this.finaleSong?.currentTime || 0));
+        this.finaleCreditsRate = THREE.MathUtils.clamp(10.933 / remaining, 0.12, 0.4);
         this.finalePhase = "credits";
         this.onFinaleCredits?.(true);
       }
@@ -17708,12 +17637,11 @@ export class ParkScene {
     this.dog.skyGaze = false;
     this.parkFriends.forEach((f) => (f.model.skyGaze = false));
     this.stopFinaleSong();
-    if (this.finaleCamSave) {
-      this.spherical.phi = this.finaleCamSave.phi;
-      this.spherical.radius = this.finaleCamSave.radius;
-      this.cameraTarget.copy(this.finaleCamSave.target);
-      this.finaleCamSave = null;
-    }
+    // The orbit state was never touched by the sky shot — just drop the
+    // override and the normal park camera takes over where it left off.
+    this.camera.layers.set(0);
+    this.finaleSkyFrom = null;
+    this.finaleSkyBlend = 0;
     if (this.finaleSavedTime && this.timeOfDay !== this.finaleSavedTime) {
       this.setTimeOfDay(this.finaleSavedTime);
       this.finaleSavedTime = null;

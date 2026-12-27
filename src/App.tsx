@@ -4321,6 +4321,7 @@ export default function App() {
       {/* Fireworks finale: the credits reel closes the visit. */}
       <NewYearFinaleCredits
         active={finaleCredits}
+        playbackRate={parkSceneRef.current?.finaleCreditsRate ?? 0.27}
         onDone={() => {
           setFinaleCredits(false);
           parkSceneRef.current?.endFinale();
