@@ -61,7 +61,10 @@ import { SECRET_CODES, SecretCodeDef } from "./features/secret/secretCodes";
 import { BreedJournal } from "./features/journal/BreedJournal";
 import { ScoreboardModal } from "./features/account/ScoreboardModal";
 import { getAccount, linkAccount, saveAccount } from "./features/account/AccountService";
-import { getCurrentHoliday, holidayBlurb } from "./features/seasonal/holidays";
+import { getCurrentHoliday, holidayBlurb, isNewYearCountdownActive } from "./features/seasonal/holidays";
+import { PhoneModal } from "./features/newyear/PhoneModal";
+import { NewYearInviteModal } from "./features/newyear/NewYearInviteModal";
+import { loadNyState, markNyPromptShown } from "./features/newyear/nyStore";
 import { HalloweenTrickOrTreat } from "./features/seasonal/HalloweenTrickOrTreat";
 import { HalloweenCandyUnpack, type CandyLine } from "./features/seasonal/HalloweenCandyUnpack";
 import {
@@ -338,7 +341,10 @@ export default function App() {
 
   // Action & Environment States
   const [currentAction, setCurrentAction] = useState<DogAction>("idle");
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("day");
+  // New Year countdown week (Dec 27–31): the world boots straight into night.
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() =>
+    isNewYearCountdownActive() ? "night" : "day"
+  );
   // Weather: rotates automatically every few hours, persisted across visits
   const [weatherState, setWeatherState] = useState<{ w: WeatherType; next: number }>(() => {
     try {
@@ -402,6 +408,9 @@ export default function App() {
     }
   });
   const [showAlbum, setShowAlbum] = useState<boolean>(false);
+  // New Year week: the hallway Happy Fone + the first-load invite prompt
+  const [showPhone, setShowPhone] = useState<boolean>(false);
+  const [showNyInvite, setShowNyInvite] = useState<boolean>(false);
   const [showHappyCollection, setShowHappyCollection] = useState<boolean>(false);
   // The car's dashboard sat-nav: appears after Happy walks to the car and
   // offers the two stops in the city (Supermarket lot / behind the Cake Store)
@@ -1613,6 +1622,11 @@ export default function App() {
 
     // ---- Seasonal holiday Easter eggs ----
     scene.setHoliday(holiday);
+    // ---- New Year countdown week: the sky is locked to night ----
+    if (isNewYearCountdownActive()) {
+      scene.setTimeOfDay("night");
+      sound.setNightMode(true);
+    }
     scene.setCampfireHeat(campfireHeat(getCampfireState()));
     scene.setChristmasTorches(getChristmasTableState().litCount);
     scene.onChristmasTorchClicked = handleChristmasTorch;
@@ -1710,11 +1724,24 @@ export default function App() {
       sound.playButtonTap();
       scene.enterWardrobeView(() => setShowWardrobe(true));
     };
+    // ---- New Year week: hallway Happy Fone -> call friends / photos / journal ----
+    scene.onNewYearPhoneClicked = () => {
+      sound.playButtonTap();
+      setShowPhone(true);
+    };
 
     return () => {
       scene.destroy();
       parkSceneRef.current = null;
     };
+  }, []);
+  // New Year week first load: Happy asks whether to invite friends over.
+  useEffect(() => {
+    if (!isNewYearCountdownActive()) return;
+    if (!loadNyState().promptShown) {
+      markNyPromptShown();
+      setShowNyInvite(true);
+    }
   }, []);
 
   // Sync Breed & Collar color changes to 3D scene
@@ -1788,6 +1815,8 @@ export default function App() {
     showCookingModal ||
     showReadyModal ||
     showAlbum ||
+    showPhone ||
+    showNyInvite ||
     showHappyCollection ||
     showTrainingModal ||
     showBreedJournal ||
@@ -2457,6 +2486,10 @@ export default function App() {
 
   // Time of Day toggle
   const handleToggleTimeOfDay = () => {
+    if (isNewYearCountdownActive()) {
+      showToast(t("It's New Year week — the sky stays night until the party is over! 🌙"));
+      return;
+    }
     const nextTime: TimeOfDay =
       timeOfDay === "day" ? "sunset" : timeOfDay === "sunset" ? "night" : "day";
     setTimeOfDay(nextTime);
@@ -2968,10 +3001,15 @@ export default function App() {
   const handleWakeUp = () => {
     setIsSleeping(false);
     isSleepingRef.current = false;
-    setTimeOfDay("day");
-    sound.setNightMode(false);
+    // New Year week: night never lifts, not even at wake-up.
+    if (!isNewYearCountdownActive()) {
+      setTimeOfDay("day");
+      sound.setNightMode(false);
+    }
     if (parkSceneRef.current) {
-      parkSceneRef.current.setTimeOfDay("day");
+      if (!isNewYearCountdownActive()) {
+        parkSceneRef.current.setTimeOfDay("day");
+      }
       parkSceneRef.current.wakeUp();
     }
 
@@ -4061,6 +4099,10 @@ export default function App() {
           language={language}
           onSelectLanguage={handleSelectLanguage}
           onUpdateTimeOfDay={(newTime: TimeOfDay) => {
+            if (isNewYearCountdownActive()) {
+              showToast(t("It's New Year week — the sky stays night until the party is over! 🌙"));
+              return;
+            }
             setTimeOfDay(newTime);
             sound.setNightMode(newTime === "night");
             if (parkSceneRef.current) {
@@ -4170,6 +4212,29 @@ export default function App() {
           onToggleFavorite={handleToggleFavoritePhoto}
           onDelete={handleDeletePhoto}
           onClose={() => setShowAlbum(false)}
+        />
+      )}
+      {/* New Year week: Happy's phone — call friends, photos, daily journal */}
+      {showPhone && (
+        <PhoneModal
+          dogName={stats.name}
+          onClose={() => setShowPhone(false)}
+          onOpenPhotos={() => {
+            setShowPhone(false);
+            setShowAlbum(true);
+          }}
+        />
+      )}
+      {/* New Year week first load: Happy asks to invite friends over */}
+      {showNyInvite && (
+        <NewYearInviteModal
+          onInvite={() => {
+            setShowNyInvite(false);
+            // Guide the player inside — the phone waits on the hallway shelf.
+            parkSceneRef.current?.enterHouse();
+            showToast(t("The Happy Fone is on the hallway shelf — give it a press! ☎"));
+          }}
+          onLater={() => setShowNyInvite(false)}
         />
       )}
 

@@ -843,6 +843,67 @@ class SoundEngine {
     osc.stop(now + 0.05);
   }
 
+  /** Deep "boom" + sparkle crackle for a New Year firework burst. */
+  public playFireworkBoom() {
+    if (!this.settings.sfxEnabled) return;
+    const ctx = this.getContext();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    // Low thump as the shell pops
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.28);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.2, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.35);
+    // Filtered noise crackle on top
+    const len = Math.floor(ctx.sampleRate * 0.25);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(2400, now);
+    filter.Q.value = 0.8;
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.1, now + 0.02);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.sfxGain);
+    noise.start(now + 0.02);
+  }
+  /** Old-fashioned ring-bell trill for the New Year phone. */
+  public playPhoneRing() {
+    if (!this.settings.sfxEnabled) return;
+    const ctx = this.getContext();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    [0, 0.24].forEach((offset) => {
+      [880, 1174.7].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + offset);
+        const t0 = now + offset + i * 0.02;
+        gain.gain.setValueAtTime(0, t0);
+        gain.gain.linearRampToValueAtTime(0.08, t0 + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+        osc.connect(gain);
+        gain.connect(this.sfxGain!);
+        osc.start(t0);
+        osc.stop(t0 + 0.18);
+      });
+    });
+  }
   /**
    * Nintendo-Switch-style "ding" when a save file is chosen.
    * Two glassy sine bells: E6 → A6, with a soft tail.

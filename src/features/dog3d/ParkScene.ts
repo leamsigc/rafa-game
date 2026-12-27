@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Dog3D } from "./DogModel";
 import { DogAction, DogBreed, BedColors, HouseViewMode, HouseRoom } from "../../types/pet";
 import type { TabletopGameId } from "../tabletop/tabletopData";
-import { getCurrentSeason } from "../seasonal/holidays";
+import { getCurrentSeason, isNewYearCountdownActive } from "../seasonal/holidays";
 import { sound } from "../../utils/audio";
 import { CLOTHING_CATALOG } from "../clothing/clothingData";
 import {
@@ -476,6 +476,23 @@ export class ParkScene {
   // Bedroom closet (wardrobe) — press to open the hat wardrobe
   private upstairsClosetGroup: THREE.Group = new THREE.Group();
   public onClosetClicked?: () => void;
+  // New Year week (Dec 27–31): the Happy Fone docked on the hallway shelf
+  private nyPhoneGroup: THREE.Group | null = null;
+  public onNewYearPhoneClicked?: () => void;
+  // New Year fireworks bursting over the park at night
+  private static readonly FW_COLORS = [
+    0xf472b6, 0xfbbf24, 0x34d399, 0x60a5fa, 0xa78bfa, 0xf87171, 0xfdf43f,
+  ];
+  private fwGroup: THREE.Group | null = null;
+  private fwRockets: { mesh: THREE.Mesh; vel: THREE.Vector3; targetY: number }[] = [];
+  private fwBursts: {
+    points: THREE.Points;
+    mat: THREE.PointsMaterial;
+    vel: Float32Array;
+    life: number;
+    maxLife: number;
+  }[] = [];
+  private fwNextLaunchAt = 0;
   // When a full-screen React overlay (tabletop games / wardrobe) owns the
   // screen, scene clicks are gated so board taps never leak into the world.
   public inputEnabled: boolean = true;
@@ -917,16 +934,21 @@ export class ParkScene {
   }
 
   private skyBaseColor = new THREE.Color(0x7ec8f7);
-  private makeSkyGradientTexture(topColor: string, horizonColor: string): THREE.CanvasTexture {
+  private makeSkyGradientTexture(
+    topColor: string,
+    horizonColor: string,
+    midColor = "#9fd8f5",
+    bottomColor = "#cfecc0"
+  ): THREE.CanvasTexture {
     const c = document.createElement("canvas");
     c.width = 4;
     c.height = 256;
     const ctx = c.getContext("2d")!;
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
     grad.addColorStop(0, topColor);
-    grad.addColorStop(0.55, "#9fd8f5");
+    grad.addColorStop(0.55, midColor);
     grad.addColorStop(0.78, horizonColor);
-    grad.addColorStop(1, "#cfecc0");
+    grad.addColorStop(1, bottomColor);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 4, 256);
     const tex = new THREE.CanvasTexture(c);
@@ -947,12 +969,26 @@ export class ParkScene {
     this.scene.add(this.skyDome);
   }
 
-  private setSkyGradient(topColor: string, horizonColor: string) {
+  private setSkyGradient(
+    topColor: string,
+    horizonColor: string,
+    midColor = "#9fd8f5",
+    bottomColor = "#cfecc0"
+  ) {
     const mat = this.skyDome.material as THREE.MeshBasicMaterial;
     const old = mat.map;
-    mat.map = this.makeSkyGradientTexture(topColor, horizonColor);
+    mat.map = this.makeSkyGradientTexture(topColor, horizonColor, midColor, bottomColor);
     mat.needsUpdate = true;
     if (old) old.dispose();
+  }
+
+  /**
+   * Mid/bottom sky stops for night repaints. Default nights keep the usual
+   * pale band; the New Year countdown week gets a deep-dark sky so the
+   * fireworks actually pop against it.
+   */
+  private nightSkyStops(): [string, string] {
+    return isNewYearCountdownActive() ? ["#0b1026", "#0f172a"] : ["#9fd8f5", "#cfecc0"];
   }
 
   private setupParkEnvironment() {
@@ -4636,6 +4672,113 @@ export class ParkScene {
       Math.PI / 2,
       new THREE.Vector3(1, 0, 0)
     );
+
+    // New Year week (Dec 27–31): the Happy Fone waits on a wall shelf.
+    if (isNewYearCountdownActive()) {
+      this.buildNyPhoneShelf(roomW);
+    }
+  }
+
+  /**
+   * New Year week: a glowing smartphone docked on a small wall shelf in the
+   * hallway, under a "HAPPY FONE" sign. Press it to open the phone — call
+   * friends for the party, open the photo album, read the daily journal.
+   */
+  private buildNyPhoneShelf(roomW: number) {
+    this.nyPhoneGroup = new THREE.Group();
+    const wallX = -roomW / 2;
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+    // Wall shelf tucked into the gap between the paw-portrait frames
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 1.0), shelfMat);
+    shelf.position.set(wallX + 0.24, 1.62, 3.15);
+    shelf.castShadow = true;
+    this.nyPhoneGroup.add(shelf);
+    // Two little brackets holding the shelf up
+    [-0.36, 0.36].forEach((bz) => {
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.06), shelfMat);
+      bracket.position.set(wallX + 0.1, 1.5, 3.15 + bz);
+      this.nyPhoneGroup.add(bracket);
+    });
+    // The phone: docked upright, screen facing into the hallway
+    const phoneTilt = new THREE.Group();
+    phoneTilt.position.set(wallX + 0.26, 1.65, 3.15);
+    phoneTilt.rotation.z = 0.16; // lean back against the wall, dock-style
+    const phoneYaw = new THREE.Group();
+    phoneYaw.rotation.y = Math.PI / 2; // local +z (screen) -> world +x
+    phoneTilt.add(phoneYaw);
+    const dock = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.06, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.3 })
+    );
+    dock.position.y = 0.03;
+    phoneYaw.add(dock);
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.46, 0.045),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.5 })
+    );
+    body.position.y = 0.28;
+    phoneYaw.add(body);
+    // Screen: night-sky wallpaper with the three apps painted on
+    const screenCanvas = document.createElement("canvas");
+    screenCanvas.width = 128;
+    screenCanvas.height = 256;
+    const sCtx = screenCanvas.getContext("2d")!;
+    const grad = sCtx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#1e1b4b");
+    grad.addColorStop(1, "#4c1d95");
+    sCtx.fillStyle = grad;
+    sCtx.fillRect(0, 0, 128, 256);
+    sCtx.fillStyle = "#fef9c3";
+    for (let i = 0; i < 26; i++) {
+      sCtx.fillRect(Math.random() * 128, Math.random() * 150, 2, 2);
+    }
+    sCtx.fillStyle = "rgba(255,255,255,0.9)";
+    sCtx.font = "bold 13px sans-serif";
+    sCtx.textAlign = "left";
+    sCtx.fillText("☎ 23:58", 8, 18);
+    sCtx.fillStyle = "#ffffff";
+    sCtx.font = "bold 16px sans-serif";
+    sCtx.textAlign = "center";
+    sCtx.fillText("HAPPY FONE", 64, 84);
+    sCtx.font = "14px sans-serif";
+    sCtx.fillText("🎆 NY WEEK 🎆", 64, 108);
+    const apps: [string, string][] = [
+      ["📞", "#10b981"],
+      ["📷", "#f43f5e"],
+      ["📔", "#f59e0b"],
+    ];
+    apps.forEach(([icon, color], i) => {
+      const x = 11 + i * 38;
+      sCtx.fillStyle = color;
+      sCtx.beginPath();
+      sCtx.roundRect(x, 190, 30, 30, 8);
+      sCtx.fill();
+      sCtx.font = "17px sans-serif";
+      sCtx.textAlign = "center";
+      sCtx.fillText(icon, x + 15, 211);
+    });
+    const screenTex = new THREE.CanvasTexture(screenCanvas);
+    screenTex.colorSpace = THREE.SRGBColorSpace;
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.2, 0.4),
+      new THREE.MeshBasicMaterial({ map: screenTex })
+    );
+    screen.position.set(0, 0.28, 0.0245);
+    phoneYaw.add(screen);
+    // Soft glow so the shelf reads at night
+    const glow = new THREE.PointLight(0x93c5fd, 0.55, 2.4);
+    glow.position.set(0.25, 0.3, 0);
+    phoneTilt.add(glow);
+    this.nyPhoneGroup.add(phoneTilt);
+    // Sign above the shelf
+    const sign = this.civicSign("☎ HAPPY FONE", "#1e3a8a", "#ffffff", 1.35);
+    sign.position.set(wallX + 0.14, 2.62, 3.15);
+    sign.rotation.y = Math.PI / 2;
+    this.nyPhoneGroup.add(sign);
+    this.nyPhoneGroup.traverse((o) => {
+      o.userData = { type: "ny_phone" };
+    });
+    this.hallwayGroup.add(this.nyPhoneGroup);
   }
 
   private setupUpstairs() {
@@ -13796,6 +13939,15 @@ export class ParkScene {
       }
 
       if (this.houseRoom === "hallway") {
+        // New Year week: the phone on the wall shelf opens the Happy Fone.
+        if (this.nyPhoneGroup && this.nyPhoneGroup.children.length > 0) {
+          const phoneHits = raycaster.intersectObject(this.nyPhoneGroup, true);
+          if (phoneHits.length > 0) {
+            sound.playButtonTap();
+            if (this.onNewYearPhoneClicked) this.onNewYearPhoneClicked();
+            return;
+          }
+        }
         // HALLWAY interactivity — stairs up, black doorways (handled above)
         const stairHits = raycaster.intersectObjects([this.stairsGroup, this.stairsMatMesh], true);
         if (stairHits.length > 0) {
@@ -14884,7 +15036,12 @@ export class ParkScene {
       this.hemiLight.intensity = 0.3;
       this.sunLight.intensity = 0.4;
       this.sunLight.color.setHex(0x93c5fd);
-      this.setSkyGradient("#0f172a", "#1e3a5f");
+      if (isNewYearCountdownActive()) {
+        // Countdown week: a genuinely dark night sky so fireworks pop.
+        this.setSkyGradient("#050816", "#1e3a5f", "#0b1026", "#0f172a");
+      } else {
+        this.setSkyGradient("#0f172a", "#1e3a5f");
+      }
       this.scene.fog = new THREE.FogExp2(0x0f172a, 0.025);
       this.lanternLight.intensity = 4.0;
     }
@@ -16371,7 +16528,7 @@ export class ParkScene {
       this.sunLight.intensity *= 0.45;
       this.hemiLight.intensity *= 0.85;
       if (night) {
-        this.setSkyGradient("#141e28", "#2c3e50");
+        this.setSkyGradient("#141e28", "#2c3e50", ...this.nightSkyStops());
         this.scene.fog = new THREE.FogExp2(0x141e28, 0.03);
       } else {
         this.setSkyGradient("#5b7a94", "#a9bfae");
@@ -16382,7 +16539,7 @@ export class ParkScene {
     } else if (this.weather === "snowy") {
       this.sunLight.intensity *= 0.7;
       if (night) {
-        this.setSkyGradient("#0f172a", "#334155");
+        this.setSkyGradient("#0f172a", "#334155", ...this.nightSkyStops());
         this.scene.fog = new THREE.FogExp2(0x1e293b, 0.026);
       } else {
         this.setSkyGradient("#6ea8dc", "#dceef5");
@@ -16733,6 +16890,144 @@ export class ParkScene {
     this.rebuildToyMesh();
   }
 
+  // ── New Year fireworks (countdown week Dec 27–31) ─────────────────
+  /** Shared soft radial sprite so burst sparks glow instead of drawing squares. */
+  private fwSparkTex: THREE.CanvasTexture | null = null;
+  private getFwSparkTexture(): THREE.CanvasTexture {
+    if (this.fwSparkTex) return this.fwSparkTex;
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext("2d")!;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.35, "rgba(255,255,255,0.7)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    this.fwSparkTex = new THREE.CanvasTexture(c);
+    return this.fwSparkTex;
+  }
+  /** Launch one rocket from the park toward its burst height. */
+  private launchFireworkRocket() {
+    if (!this.fwGroup) return;
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 9 + Math.random() * 20;
+    const color = ParkScene.FW_COLORS[Math.floor(Math.random() * ParkScene.FW_COLORS.length)];
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 8, 8),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 })
+    );
+    mesh.position.set(Math.cos(angle) * radius, 0.6, Math.sin(angle) * radius);
+    const targetY = 13 + Math.random() * 13;
+    const climbTime = 1.15 + Math.random() * 0.45;
+    const vel = new THREE.Vector3(
+      (Math.random() - 0.5) * 1.6,
+      (targetY - 0.6 + 1.1 * climbTime * climbTime) / climbTime,
+      (Math.random() - 0.5) * 1.6
+    );
+    this.fwGroup.add(mesh);
+    this.fwRockets.push({ mesh, vel, targetY });
+  }
+  /** Pop a rocket into a colourful particle shower. */
+  private explodeFirework(at: THREE.Vector3, color: number) {
+    if (!this.fwGroup) return;
+    const count = 90;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    const base = new THREE.Color(color);
+    const tip = new THREE.Color(0xffffff);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = at.x;
+      positions[i * 3 + 1] = at.y;
+      positions[i * 3 + 2] = at.z;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const speed = 3.8 + Math.random() * 5.2;
+      vel[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
+      vel[i * 3 + 1] = Math.cos(phi) * speed * 0.85 + 1.2;
+      vel[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
+      const c = Math.random() < 0.25 ? tip : base;
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.9,
+      map: this.getFwSparkTexture(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geom, mat);
+    points.frustumCulled = false;
+    this.fwGroup.add(points);
+    const maxLife = 1.9;
+    this.fwBursts.push({ points, mat, vel, life: maxLife, maxLife });
+    sound.playFireworkBoom();
+  }
+  /** Rockets climb, burst into colour showers, and fade — all night long. */
+  private updateFireworks(delta: number, elapsed: number) {
+    if (!this.fwGroup) {
+      this.fwGroup = new THREE.Group();
+      this.scene.add(this.fwGroup);
+    }
+    if (isNewYearCountdownActive() && elapsed >= this.fwNextLaunchAt) {
+      this.fwNextLaunchAt = elapsed + 1.5 + Math.random() * 2.2;
+      this.launchFireworkRocket();
+      if (Math.random() < 0.3) this.launchFireworkRocket();
+    }
+    // Rockets climb until they reach their burst height…
+    for (let i = this.fwRockets.length - 1; i >= 0; i--) {
+      const r = this.fwRockets[i];
+      r.mesh.position.addScaledVector(r.vel, delta);
+      r.vel.y -= 2.2 * delta; // gentle deceleration on the way up
+      if (r.mesh.position.y >= r.targetY || r.vel.y <= 0.5) {
+        this.explodeFirework(
+          r.mesh.position.clone(),
+          (r.mesh.material as THREE.MeshBasicMaterial).color.getHex()
+        );
+        this.fwGroup.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        (r.mesh.material as THREE.Material).dispose();
+        this.fwRockets.splice(i, 1);
+      }
+    }
+    // …and the bursts fall as sparkling showers that fade out.
+    for (let i = this.fwBursts.length - 1; i >= 0; i--) {
+      const b = this.fwBursts[i];
+      b.life -= delta;
+      if (b.life <= 0) {
+        this.fwGroup.remove(b.points);
+        b.points.geometry.dispose();
+        b.mat.dispose();
+        this.fwBursts.splice(i, 1);
+        continue;
+      }
+      const attr = b.points.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const arr = attr.array as Float32Array;
+      const drag = 1 - 0.55 * delta;
+      for (let p = 0; p < attr.count; p++) {
+        b.vel[p * 3 + 1] -= 3.4 * delta; // gravity
+        b.vel[p * 3] *= drag;
+        b.vel[p * 3 + 1] *= drag;
+        b.vel[p * 3 + 2] *= drag;
+        arr[p * 3] += b.vel[p * 3] * delta;
+        arr[p * 3 + 1] += b.vel[p * 3 + 1] * delta;
+        arr[p * 3 + 2] += b.vel[p * 3 + 2] * delta;
+      }
+      attr.needsUpdate = true;
+      b.mat.opacity = Math.min(1, b.life / (b.maxLife * 0.5));
+    }
+  }
+
   private start() {
     const animate = () => {
       if (this.isDestroyed) return;
@@ -16793,6 +17088,8 @@ export class ParkScene {
 
       // Seasonal ambience: ❄️ Christmas snowfall / 🍃 spring leaves & pollen
       this.updateSeasonParticles(delta, elapsed);
+      // New Year week: rockets + colour bursts light up the always-night sky
+      this.updateFireworks(delta, elapsed);
 
       // Arcade cabinet bounce/flash after being pressed
       this.updateArcadePulse(delta);
