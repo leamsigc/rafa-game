@@ -70,6 +70,7 @@ import {
   type FriendChat,
 } from "./features/newyear/FriendChatBubble";
 import { NewYearFinaleCredits } from "./features/newyear/NewYearFinaleCredits";
+import { NewYearCountdown } from "./features/newyear/NewYearCountdown";
 import { loadNyState, markNyPromptShown, type NyFriend } from "./features/newyear/nyStore";
 import { HalloweenTrickOrTreat } from "./features/seasonal/HalloweenTrickOrTreat";
 import { HalloweenCandyUnpack, type CandyLine } from "./features/seasonal/HalloweenCandyUnpack";
@@ -4318,6 +4319,11 @@ export default function App() {
       />
       {/* The visiting friend's line — big and readable at the screen bottom. */}
       <FriendChatBubble chat={friendChat} />
+      {/* Live New Year countdown — steps aside for the sky-only finale. */}
+      <NewYearCountdown
+        hidden={finaleCinematic || photoMode || menuVisible || anyModalOpen}
+        onOpenPhone={handleOpenPhoneFromHud}
+      />
       {/* Fireworks finale: the credits reel closes the visit. */}
       <NewYearFinaleCredits
         active={finaleCredits}
