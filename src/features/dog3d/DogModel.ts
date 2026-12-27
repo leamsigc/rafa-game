@@ -1150,29 +1150,32 @@ export class Dog3D {
     }
 
     // ── Happy Fone pose: the front paw comes up with the phone and Happy
-    // leans his head in to watch the screen (layered over the action pose).
+    // presses it to his EAR — classic phone chat, layered over the action pose.
     if (this.phoneMode && this.phoneGroup) {
       if (this.phoneRaiseT < 1) this.phoneRaiseT = Math.min(1, this.phoneRaiseT + delta / 0.45);
       const k = 1 - Math.pow(1 - this.phoneRaiseT, 3); // ease-out cubic
       const settled = this.phoneRaiseT >= 1;
-      const tap = settled ? Math.sin(elapsed * 5.2) : 0; // little "tapping the screen" bob
+      const talk = settled ? Math.sin(elapsed * 4.6) : 0; // gentle "on a call" sway
       // Raised front paw (the +x side, same side as the phone) — a beg-paw
-      // hold so the floating handset reads as "held up".
+      // hold so the handset reads as "held to the ear".
       this.frontLeftLeg.rotation.x = THREE.MathUtils.lerp(0, -1.35, k);
+      // Settled: right beside the left ear (ears sit at ~(±0.38, 0.22, -0.05)
+      // head-local), screen turned outward so the pose reads from the front.
       this.phoneGroup.position.set(
-        THREE.MathUtils.lerp(0.16, 0.42, k),
-        THREE.MathUtils.lerp(-0.62, -0.06, k),
-        THREE.MathUtils.lerp(0.34, 0.58, k) + tap * 0.012
+        THREE.MathUtils.lerp(0.16, 0.48, k),
+        THREE.MathUtils.lerp(-0.62, 0.2, k),
+        THREE.MathUtils.lerp(0.34, -0.02, k) + talk * 0.008
       );
       this.phoneGroup.rotation.set(
-        THREE.MathUtils.lerp(0.45, -0.15, k),
-        THREE.MathUtils.lerp(-1.1, -0.5, k),
-        THREE.MathUtils.lerp(0.55, 0.24, k) + tap * 0.05
+        THREE.MathUtils.lerp(0.45, -0.12, k),
+        THREE.MathUtils.lerp(-1.1, 1.35, k),
+        THREE.MathUtils.lerp(0.55, 0.3, k) + talk * 0.035
       );
-      this.phoneGroup.scale.setScalar(THREE.MathUtils.lerp(0.55, 1.05, k));
-      // Head tilts toward the phone so he's clearly watching the screen.
-      this.headMesh.rotation.x += 0.14 * k;
-      this.headMesh.rotation.y += 0.38 * k;
+      this.phoneGroup.scale.setScalar(THREE.MathUtils.lerp(0.55, 1.0, k));
+      // Head tips toward the phone, like a real ear-press.
+      this.headMesh.rotation.x += 0.05 * k;
+      this.headMesh.rotation.y += 0.2 * k;
+      this.headMesh.rotation.z -= 0.12 * k;
     }
 
     // Auto-return to idle if duration elapsed

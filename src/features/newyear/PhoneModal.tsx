@@ -9,6 +9,14 @@ import { NY_FRIENDS, loadNyState, markFriendInvited, type NyFriend } from "./nyS
 type PhoneView = "home" | "friends" | "journal";
 type CallStatus = "idle" | "calling" | "answered";
 
+/** The friend's side of the call: name on top, their lines in bubbles. */
+interface CallConversation {
+  friend: NyFriend;
+  lines: string[];
+  /** How many of the lines have popped up so far. */
+  shown: number;
+}
+
 interface PhoneModalProps {
   dogName: string;
   onClose: () => void;
@@ -47,6 +55,7 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
   const language = useLanguage();
   const [view, setView] = useState<PhoneView>("home");
   const [callStatus, setCallStatus] = useState<Record<string, CallStatus>>(initialCallStatuses);
+  const [conversation, setConversation] = useState<CallConversation | null>(null);
   const timersRef = useRef<number[]>([]);
   useEffect(
     () => () => {
@@ -70,12 +79,32 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
       const state = markFriendInvited(id);
       setCallStatus((prev) => ({ ...prev, [id]: "answered" }));
       sound.playSelectDing();
-      // They picked up — a white circle shrinks and the friend is there!
-      if (friend) onFriendCalled?.(friend);
       if (state.invitedFriends.length >= NY_FRIENDS.length) {
         // The whole pack said yes — party confirmed!
         confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
         sound.playRewardFanfare();
+      }
+      // They picked up — the friend chats for a bit (name on top, lines in
+      // bubbles), then the screen irises to black and they're in the park.
+      if (friend) {
+        const lines = [
+          t("Oh hey, {name}! What's up?", { name: dogName }),
+          t("You want me to come to your party? You want me to come over? Okay, no problem!"),
+        ];
+        setConversation({ friend, lines, shown: 0 });
+        const reveal1 = window.setTimeout(
+          () => setConversation((c) => (c ? { ...c, shown: 1 } : c)),
+          900
+        );
+        const reveal2 = window.setTimeout(
+          () => setConversation((c) => (c ? { ...c, shown: 2 } : c)),
+          3300
+        );
+        const handoff = window.setTimeout(() => {
+          setConversation(null);
+          onFriendCalled?.(friend);
+        }, 5800);
+        timersRef.current.push(reveal1, reveal2, handoff);
       }
     }, 1800);
     timersRef.current.push(timer);
@@ -134,6 +163,49 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
               ✦
             </span>
           ))}
+
+          {/* ── Live call: the friend's name on top, their lines in bubbles ── */}
+          {conversation && (
+            <div className="absolute inset-0 z-30 flex flex-col bg-gradient-to-b from-sky-600 via-blue-700 to-blue-950 animate-in fade-in duration-200">
+              <div className="flex flex-col items-center px-4 pt-7">
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 text-4xl shadow-lg shadow-blue-950/40 ring-2 ring-white/30">
+                  {conversation.friend.emoji}
+                </span>
+                <p className="mt-2 text-lg font-black tracking-wide">
+                  {conversation.friend.name}
+                </p>
+                <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-200">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-300" />
+                  {t("On the phone")}
+                </p>
+              </div>
+              <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto px-4">
+                {conversation.lines.slice(0, conversation.shown).map((line, i) => (
+                  <p
+                    key={i}
+                    className="max-w-[88%] rounded-2xl rounded-bl-sm bg-white px-3.5 py-2.5 text-sm font-medium leading-snug text-slate-800 shadow-lg shadow-blue-950/30 animate-in fade-in slide-in-from-bottom-2 duration-300"
+                  >
+                    {line}
+                  </p>
+                ))}
+                {conversation.shown < conversation.lines.length && (
+                  <span className="flex gap-1 px-2 pt-1">
+                    {[0, 1, 2].map((d) => (
+                      <span
+                        key={d}
+                        className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/70"
+                        style={{ animationDelay: `${d * 0.15}s` }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </div>
+              <p className="px-4 pb-5 pt-2 text-center text-[11px] text-blue-100/80">
+                {t("Happy is listening… 🐾")}
+              </p>
+            </div>
+          )}
+
           {/* Status bar */}
           <div className="relative z-10 flex items-center justify-between px-4 pt-3 text-[11px] text-blue-100">
             <span>☎ {t("Happy Fone")}</span>

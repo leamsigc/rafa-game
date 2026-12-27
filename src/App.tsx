@@ -64,7 +64,8 @@ import { getAccount, linkAccount, saveAccount } from "./features/account/Account
 import { getCurrentHoliday, holidayBlurb, isNewYearCountdownActive } from "./features/seasonal/holidays";
 import { PhoneModal } from "./features/newyear/PhoneModal";
 import { NewYearInviteModal } from "./features/newyear/NewYearInviteModal";
-import { loadNyState, markNyPromptShown } from "./features/newyear/nyStore";
+import { CallIrisWipe } from "./features/newyear/CallIrisWipe";
+import { loadNyState, markNyPromptShown, type NyFriend } from "./features/newyear/nyStore";
 import { HalloweenTrickOrTreat } from "./features/seasonal/HalloweenTrickOrTreat";
 import { HalloweenCandyUnpack, type CandyLine } from "./features/seasonal/HalloweenCandyUnpack";
 import {
@@ -1764,6 +1765,25 @@ export default function App() {
     if (scene) scene.phoneAside = false;
     setPhoneFromHud(false);
     setShowPhone(false);
+  };
+
+  // ---- Called-friend arrival: chat ends → iris shrinks to black → the
+  // friend is put in the park behind the curtain → iris opens on the meeting.
+  const [iris, setIris] = useState<null | "shrink" | "open">(null);
+  const pendingFriendRef = useRef<NyFriend | null>(null);
+
+  const handleFriendCalled = (friend: NyFriend) => {
+    pendingFriendRef.current = friend;
+    setIris("shrink");
+  };
+
+  const handleIrisShrunk = () => {
+    // Behind the black: phone away, and the friend is already standing there.
+    handleClosePhone();
+    const friend = pendingFriendRef.current;
+    pendingFriendRef.current = null;
+    if (friend) parkSceneRef.current?.summonFriend(friend, stats.name);
+    setIris("open");
   };
 
   // Sync Breed & Collar color changes to 3D scene
@@ -4247,7 +4267,15 @@ export default function App() {
             handleClosePhone();
             setShowAlbum(true);
           }}
-          onFriendCalled={(f) => parkSceneRef.current?.summonFriend(f, stats.name)}
+          onFriendCalled={handleFriendCalled}
+        />
+      )}
+      {/* Stage transition: circle wipes to black, the friend appears, circle
+          opens back on the two dogs seeing each other in the park. */}
+      {iris && (
+        <CallIrisWipe
+          mode={iris}
+          onDone={iris === "shrink" ? handleIrisShrunk : () => setIris(null)}
         />
       )}
       {/* New Year week first load: Happy asks to invite friends over */}

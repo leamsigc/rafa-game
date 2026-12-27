@@ -76,9 +76,9 @@ interface CityNpc {
 }
 
 /**
- * A friend summoned from the Happy Fone: a white circle shrinks to nothing
- * at Happy's side and the friend appears there. They stand looking at each
- * other while the friend says hello, then the friend goes for a stroll.
+ * A friend summoned from the Happy Fone: after their phone chat the screen
+ * irises to black, and the friend is placed at Happy's side. When it reopens
+ * the two dogs see each other, say hello, and the friend goes for a stroll.
  */
 interface ParkFriend {
   id: string;
@@ -361,8 +361,6 @@ export class ParkScene {
   private friendBubble: THREE.Sprite | null = null;
   private friendBubbleTimer = 0;
   private friendBubbleFor: ParkFriend | null = null;
-  /** Shrinking white-circle summon effects; each fires onDone when gone. */
-  private summonEffects: { sprite: THREE.Sprite; t: number; onDone: () => void }[] = [];
   private npcTalkingIdx = -1;
 
   // ---- Birthday party mode (party hats, balloons, group scream) ----
@@ -11359,22 +11357,26 @@ export class ParkScene {
   }
 
   // =====================================================================
-  //  Happy Fone friends: ring a friend → white circle shrinks away → the
-  //  friend stands at Happy's side looking at each other → then strolls.
+  //  Happy Fone friends: ring a friend → they chat on the phone → the
+  //  screen irises to black → the friend stands at Happy's side → they
+  //  see each other, greet, and then the friend strolls the park.
   // =====================================================================
 
   /**
-   * A friend answered the Happy Fone. A glowing white circle shrinks to
-   * nothing at Happy's side and the friend appears right there.
+   * The called friend is on their way. The screen has iris-ed to black —
+   * while nothing is visible, the friend is placed at Happy's side and the
+   * two are turned to face each other. When the iris reopens, they see one
+   * another and the friend says hello.
    */
   public summonFriend(
     friend: { id: string; name: string; breed: DogBreed; collar: string },
     dogName = "Happy"
   ) {
+    const spot = this.besideHappySpot();
+
     // Already visiting? Trot back over and greet again — never stack doubles.
     const existing = this.parkFriends.find((f) => f.id === friend.id);
     if (existing) {
-      const spot = this.besideHappySpot();
       existing.model.group.position.copy(spot);
       existing.home.copy(spot);
       existing.target = null;
@@ -11386,30 +11388,25 @@ export class ParkScene {
       return;
     }
 
-    const spot = this.besideHappySpot();
-    // The summoning circle: a white glow that shrinks until nothing is left…
-    this.spawnSummonCircle(spot, () => {
-      // …and suddenly the friend is there, looking at Happy.
-      const model = new Dog3D(friend.breed, friend.collar);
-      model.group.scale.setScalar(0.85);
-      model.group.position.copy(spot);
-      this.faceEachOther(model.group, spot);
-      model.setAction("jump", 1.2);
-      sound.playSoftWoof();
-      this.scene.add(model.group);
-      this.parkFriends.push({
-        id: friend.id,
-        name: friend.name,
-        model,
-        home: spot.clone(),
-        radius: 2.6,
-        target: null,
-        greet: 6,
-        wait: 0,
-        speed: 0.8 + Math.random() * 0.3,
-      });
-      this.showFriendGreeting(friend.name, dogName, spot);
+    const model = new Dog3D(friend.breed, friend.collar);
+    model.group.scale.setScalar(0.85);
+    model.group.position.copy(spot);
+    this.faceEachOther(model.group, spot);
+    model.setAction("jump", 1.2);
+    sound.playSoftWoof();
+    this.scene.add(model.group);
+    this.parkFriends.push({
+      id: friend.id,
+      name: friend.name,
+      model,
+      home: spot.clone(),
+      radius: 2.6,
+      target: null,
+      greet: 6,
+      wait: 0,
+      speed: 0.8 + Math.random() * 0.3,
     });
+    this.showFriendGreeting(friend.name, dogName, spot);
   }
 
   /** A spot just to Happy's left as the camera sees him. */
@@ -11435,28 +11432,6 @@ export class ParkScene {
     this.dog.group.rotation.y = Math.atan2(-dx, -dz);
   }
 
-  /** A white glow that shrinks to nothing; onDone fires the moment it's gone. */
-  private spawnSummonCircle(spot: THREE.Vector3, onDone: () => void) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 128;
-    canvas.height = 128;
-    const ctx = canvas.getContext("2d")!;
-    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-    grad.addColorStop(0, "rgba(255,255,255,0.95)");
-    grad.addColorStop(0.7, "rgba(255,255,255,0.55)");
-    grad.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
-    const tex = new THREE.CanvasTexture(canvas);
-    const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
-    );
-    sprite.position.set(spot.x, 0.9, spot.z);
-    sprite.scale.setScalar(2.2);
-    this.scene.add(sprite);
-    this.summonEffects.push({ sprite, t: 0, onDone });
-  }
-
   /** "Hello, {dog}! How are you?" — the visitor's greeting bubble. */
   private showFriendGreeting(name: string, dogName: string, spot: THREE.Vector3) {
     this.disposeSprite(this.friendBubble);
@@ -11475,22 +11450,8 @@ export class ParkScene {
     this.friendBubbleFor = this.parkFriends.find((f) => f.name === name) ?? null;
   }
 
-  /** Summon circles shrink away; friends greet Happy, then stroll the park. */
+  /** Friends greet Happy face-to-face, then stroll the park. */
   private updateParkFriends(delta: number, elapsed: number) {
-    // Shrinking white circles.
-    for (let i = this.summonEffects.length - 1; i >= 0; i--) {
-      const fx = this.summonEffects[i];
-      fx.t += delta;
-      const k = Math.min(1, fx.t / 0.85);
-      fx.sprite.scale.setScalar(THREE.MathUtils.lerp(2.2, 0.02, k));
-      (fx.sprite.material as THREE.SpriteMaterial).opacity = 1 - k * k;
-      if (k >= 1) {
-        this.disposeSprite(fx.sprite);
-        this.summonEffects.splice(i, 1);
-        fx.onDone();
-      }
-    }
-
     this.parkFriends.forEach((f) => {
       f.model.update(delta, elapsed);
       const pos = f.model.group.position;
