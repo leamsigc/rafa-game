@@ -104,6 +104,9 @@ export class Dog3D {
   /** The Happy Fone: pulled out beside the muzzle so Happy can watch the screen. */
   private phoneGroup: THREE.Group | null = null;
   private phoneMode = false;
+  /** While true the muzzle tips up to the sky — watching the fireworks. */
+  public skyGaze = false;
+  private skyGazeK = 0;
   /** 0→1 pull-out progress (the "raising the phone" animation); 1 = fully out. */
   private phoneRaiseT = 1;
 
@@ -1176,6 +1179,21 @@ export class Dog3D {
       this.headMesh.rotation.x += 0.05 * k;
       this.headMesh.rotation.y += 0.2 * k;
       this.headMesh.rotation.z -= 0.12 * k;
+    }
+
+    // ── Sky gaze: neck + muzzle ease up to the sky (fireworks watching),
+    // layered over whatever action pose is playing underneath.
+    this.skyGazeK = THREE.MathUtils.clamp(
+      this.skyGazeK + (this.skyGaze ? delta / 0.9 : -delta / 0.6),
+      0,
+      1
+    );
+    if (this.skyGazeK > 0.001) {
+      const g = this.skyGazeK * this.skyGazeK * (3 - 2 * this.skyGazeK);
+      const sway = Math.sin(elapsed * 1.6) * 0.05 * g;
+      this.neckMesh.rotation.x += 0.62 * g;
+      this.headMesh.rotation.x += 0.42 * g + sway;
+      this.headMesh.rotation.z += 0.07 * g;
     }
 
     // Auto-return to idle if duration elapsed

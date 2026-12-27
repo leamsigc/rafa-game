@@ -65,6 +65,11 @@ import { getCurrentHoliday, holidayBlurb, isNewYearCountdownActive } from "./fea
 import { PhoneModal } from "./features/newyear/PhoneModal";
 import { NewYearInviteModal } from "./features/newyear/NewYearInviteModal";
 import { CallIrisWipe } from "./features/newyear/CallIrisWipe";
+import {
+  FriendChatBubble,
+  type FriendChat,
+} from "./features/newyear/FriendChatBubble";
+import { NewYearFinaleCredits } from "./features/newyear/NewYearFinaleCredits";
 import { loadNyState, markNyPromptShown, type NyFriend } from "./features/newyear/nyStore";
 import { HalloweenTrickOrTreat } from "./features/seasonal/HalloweenTrickOrTreat";
 import { HalloweenCandyUnpack, type CandyLine } from "./features/seasonal/HalloweenCandyUnpack";
@@ -1096,6 +1101,9 @@ export default function App() {
       loadSavedLayout()
     );
     parkSceneRef.current = scene;
+    // Friend chat + fireworks finale beat signals for the UI layer.
+    scene.onFriendChat = (c) => setFriendChat(c);
+    scene.onFinaleCredits = (s) => setFinaleCredits(s);
     // Dev-only escape hatch for QA in the browser console.
     if (import.meta.env.DEV) {
       (window as unknown as { __dogScene?: ParkScene }).__dogScene = scene;
@@ -1770,6 +1778,9 @@ export default function App() {
   // ---- Called-friend arrival: chat ends → iris shrinks to black → the
   // friend is put in the park behind the curtain → iris opens on the meeting.
   const [iris, setIris] = useState<null | "shrink" | "open">(null);
+  // The visitor's line (bottom bubble) + the finale credits reel.
+  const [friendChat, setFriendChat] = useState<FriendChat | null>(null);
+  const [finaleCredits, setFinaleCredits] = useState<boolean>(false);
   const pendingFriendRef = useRef<NyFriend | null>(null);
 
   const handleFriendCalled = (friend: NyFriend) => {
@@ -4278,6 +4289,16 @@ export default function App() {
           onDone={iris === "shrink" ? handleIrisShrunk : () => setIris(null)}
         />
       )}
+      {/* The visiting friend's line — big and readable at the screen bottom. */}
+      <FriendChatBubble chat={friendChat} />
+      {/* Fireworks finale: the credits reel closes the visit. */}
+      <NewYearFinaleCredits
+        active={finaleCredits}
+        onDone={() => {
+          setFinaleCredits(false);
+          parkSceneRef.current?.endFinale();
+        }}
+      />
       {/* New Year week first load: Happy asks to invite friends over */}
       {showNyInvite && (
         <NewYearInviteModal

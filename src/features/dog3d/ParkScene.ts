@@ -358,9 +358,27 @@ export class ParkScene {
 
   // ---- New Year week: friends summoned from the Happy Fone ----
   private parkFriends: ParkFriend[] = [];
-  private friendBubble: THREE.Sprite | null = null;
   private friendBubbleTimer = 0;
   private friendBubbleFor: ParkFriend | null = null;
+  /** The visitor's line as a big readable bubble pinned to the screen bottom. */
+  public onFriendChat?: (
+    chat: { name: string; emoji: string; text: string } | null
+  ) => void;
+  /** Finale beat signals for App: the credits reel on/off. */
+  public onFinaleCredits?: (show: boolean) => void;
+  // ── Fireworks finale: the greeting ends → both dogs tip their muzzles to
+  // the sky → the song starts and rockets bloom over the park → the credits
+  // reel plays → camera, sky and strolls all restore.
+  private finalePhase: "idle" | "gaze" | "show" | "credits" = "idle";
+  private finaleT = 0;
+  private finaleNextLaunchAt = 0;
+  private finaleSong: HTMLAudioElement | null = null;
+  private finaleSavedTime: TimeOfDay | null = null;
+  private finaleCamSave: {
+    phi: number;
+    radius: number;
+    target: THREE.Vector3;
+  } | null = null;
   private npcTalkingIdx = -1;
 
   // ---- Birthday party mode (party hats, balloons, group scream) ----
@@ -510,13 +528,20 @@ export class ParkScene {
     0xf472b6, 0xfbbf24, 0x34d399, 0x60a5fa, 0xa78bfa, 0xf87171, 0xfdf43f,
   ];
   private fwGroup: THREE.Group | null = null;
-  private fwRockets: { mesh: THREE.Mesh; vel: THREE.Vector3; targetY: number }[] = [];
+  private fwRockets: {
+    mesh: THREE.Mesh;
+    vel: THREE.Vector3;
+    targetY: number;
+    trailAt: number;
+  }[] = [];
   private fwBursts: {
     points: THREE.Points;
     mat: THREE.PointsMaterial;
     vel: Float32Array;
     life: number;
     maxLife: number;
+    /** Per-burst gravity — rockets' sparkler trails drift instead of falling. */
+    grav: number;
   }[] = [];
   private fwNextLaunchAt = 0;
   // When a full-screen React overlay (tabletop games / wardrobe) owns the
@@ -11369,7 +11394,13 @@ export class ParkScene {
    * another and the friend says hello.
    */
   public summonFriend(
-    friend: { id: string; name: string; breed: DogBreed; collar: string },
+    friend: {
+      id: string;
+      name: string;
+      breed: DogBreed;
+      collar: string;
+      emoji?: string;
+    },
     dogName = "Happy"
   ) {
     const spot = this.besideHappySpot();
@@ -11384,7 +11415,7 @@ export class ParkScene {
       this.faceEachOther(existing.model.group, spot);
       existing.model.setAction("jump", 1.2);
       sound.playSoftWoof();
-      this.showFriendGreeting(existing.name, dogName, spot);
+      this.showFriendGreeting(existing.name, dogName, friend.emoji ?? "🐾");
       return;
     }
 
@@ -11406,10 +11437,11 @@ export class ParkScene {
       wait: 0,
       speed: 0.8 + Math.random() * 0.3,
     });
-    this.showFriendGreeting(friend.name, dogName, spot);
+    this.showFriendGreeting(friend.name, dogName, friend.emoji ?? "🐾");
   }
 
-  /** A spot just to Happy's left as the camera sees him. */
+  /** A chatting-distance spot to Happy's left: far enough that the two dogs
+   *  never squish into each other, close enough to talk face-to-face. */
   private besideHappySpot(): THREE.Vector3 {
     const dogP = this.dog.group.position;
     const viewDir = new THREE.Vector3().subVectors(dogP, this.camera.position);
@@ -11418,7 +11450,7 @@ export class ParkScene {
     viewDir.normalize();
     // Camera-left = up × viewDir.
     const left = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), viewDir);
-    const spot = dogP.clone().addScaledVector(left, 1.55);
+    const spot = dogP.clone().addScaledVector(left, 2.85);
     spot.y = 0;
     return spot;
   }
@@ -11432,21 +11464,17 @@ export class ParkScene {
     this.dog.group.rotation.y = Math.atan2(-dx, -dz);
   }
 
-  /** "Hello, {dog}! How are you?" — the visitor's greeting bubble. */
-  private showFriendGreeting(name: string, dogName: string, spot: THREE.Vector3) {
-    this.disposeSprite(this.friendBubble);
-    this.friendBubble = this.makeSpeechSprite({
-      canvasW: 560,
-      canvasH: 300,
-      lines: [
-        { text: `${name} 🐾`, size: 26, color: "#1d4ed8", bold: true },
-        { text: `Hello, ${dogName}!`, size: 44, color: "#111827", bold: true },
-        { text: "How are you?", size: 44, color: "#111827", bold: true },
-      ],
+  /** "Hello, {dog}! How are you?" — the visitor's line, in a bubble the
+   *  player can actually read: big and pinned to the bottom of the screen. */
+  private showFriendGreeting(name: string, dogName: string, emoji: string) {
+    this.onFriendChat?.({
+      name,
+      emoji,
+      text: `Hello, ${dogName}! How are you?`,
     });
-    this.friendBubble.position.set(spot.x, 2.5, spot.z);
-    this.scene.add(this.friendBubble);
-    this.friendBubbleTimer = 6;
+    // 9s: ~3s of that is spent behind the iris wipe, so the line stays up
+    // for a good six readable seconds once the park is revealed.
+    this.friendBubbleTimer = 9;
     this.friendBubbleFor = this.parkFriends.find((f) => f.name === name) ?? null;
   }
 
@@ -11455,6 +11483,11 @@ export class ParkScene {
     this.parkFriends.forEach((f) => {
       f.model.update(delta, elapsed);
       const pos = f.model.group.position;
+      if (this.finalePhase !== "idle") {
+        // Finale: everyone stands still at chatting distance, muzzles up.
+        this.faceEachOther(f.model.group, pos);
+        return;
+      }
       if (f.greet > 0) {
         // Standing face-to-face with Happy, mid-greeting.
         f.greet -= delta;
@@ -11462,6 +11495,8 @@ export class ParkScene {
         if (f.greet <= 0) {
           f.model.setAction("idle");
           f.wait = 0.4 + Math.random() * 1.2;
+          // The chat is done — time for the fireworks finale.
+          this.maybeStartFinale();
         }
         return;
       }
@@ -11501,15 +11536,12 @@ export class ParkScene {
       }
     });
 
-    // The greeting bubble rides along above its friend, then fades away.
+    // The bottom-screen greeting bubble fades away when its time is up.
     if (this.friendBubbleTimer > 0 && this.friendBubbleFor) {
       this.friendBubbleTimer -= delta;
-      const p = this.friendBubbleFor.model.group.position;
-      this.friendBubble?.position.set(p.x, 2.5, p.z);
       if (this.friendBubbleTimer <= 0) {
-        this.disposeSprite(this.friendBubble);
-        this.friendBubble = null;
         this.friendBubbleFor = null;
+        this.onFriendChat?.(null);
       }
     }
   }
@@ -13920,6 +13952,9 @@ export class ParkScene {
           1.46
         );
       } else {
+        // During the fireworks finale the show owns the camera — dragging
+        // must not yank the shot out from under the fireworks.
+        if (this.finalePhase !== "idle") return;
         this.spherical.theta -= dx * 0.006;
         this.spherical.phi = THREE.MathUtils.clamp(
           this.spherical.phi - dy * 0.006,
@@ -15083,9 +15118,12 @@ export class ParkScene {
       target = this.cameraTarget; // Center of room
     } else {
       const dogPos = this.dog?.group?.position;
-      target = (this.followDog && dogPos)
-        ? dogPos.clone().add(new THREE.Vector3(0, 0.9, 0))
-        : this.cameraTarget;
+      target =
+        this.finalePhase !== "idle"
+          ? this.cameraTarget // Finale: frame the sky above the two dogs
+          : this.followDog && dogPos
+            ? dogPos.clone().add(new THREE.Vector3(0, 0.9, 0))
+            : this.cameraTarget;
       // Phone UI aside: slide the follow target screen-right so Happy lands in
       // the left half while the Happy Fone panel owns the right edge. While a
       // summoned friend is visiting, ease the slide back — the friend stands
@@ -17111,18 +17149,46 @@ export class ParkScene {
     this.fwSparkTex = new THREE.CanvasTexture(c);
     return this.fwSparkTex;
   }
-  /** Launch one rocket from the park toward its burst height. */
-  private launchFireworkRocket() {
+  /** Launch one rocket from the park toward its burst height. When `aimed`
+   *  (the finale show), rockets climb behind the visiting dogs so every
+   *  burst blooms inside the camera's sky view. */
+  private launchFireworkRocket(aimed = false) {
     if (!this.fwGroup) return;
-    const angle = Math.random() * Math.PI * 2;
-    const radius = 9 + Math.random() * 20;
+    let x: number;
+    let z: number;
+    if (aimed) {
+      const camDir = new THREE.Vector3().subVectors(
+        this.cameraTarget,
+        this.camera.position
+      );
+      camDir.y = 0;
+      if (camDir.lengthSq() < 1e-6) camDir.set(0, 0, -1);
+      camDir.normalize();
+      const side = new THREE.Vector3(-camDir.z, 0, camDir.x);
+      const base = this.dog.group.position.clone();
+      if (this.parkFriends[0]) {
+        base.lerp(this.parkFriends[0].model.group.position, 0.5);
+      }
+      const p = base
+        .clone()
+        .addScaledVector(camDir, 4 + Math.random() * 7)
+        .addScaledVector(side, (Math.random() - 0.5) * 12);
+      x = p.x;
+      z = p.z;
+    } else {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 9 + Math.random() * 20;
+      x = Math.cos(angle) * radius;
+      z = Math.sin(angle) * radius;
+    }
     const color = ParkScene.FW_COLORS[Math.floor(Math.random() * ParkScene.FW_COLORS.length)];
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.09, 8, 8),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 })
     );
-    mesh.position.set(Math.cos(angle) * radius, 0.6, Math.sin(angle) * radius);
-    const targetY = 13 + Math.random() * 13;
+    mesh.position.set(x, 0.6, z);
+    // Finale bursts bloom in the camera's upper frame, over the dogs.
+    const targetY = aimed ? 7 + Math.random() * 4 : 13 + Math.random() * 13;
     const climbTime = 1.15 + Math.random() * 0.45;
     const vel = new THREE.Vector3(
       (Math.random() - 0.5) * 1.6,
@@ -17130,28 +17196,41 @@ export class ParkScene {
       (Math.random() - 0.5) * 1.6
     );
     this.fwGroup.add(mesh);
-    this.fwRockets.push({ mesh, vel, targetY });
+    this.fwRockets.push({ mesh, vel, targetY, trailAt: 0 });
   }
-  /** Pop a rocket into a colourful particle shower. */
-  private explodeFirework(at: THREE.Vector3, color: number) {
+  /** Pop a rocket into a colourful particle shower. `grand` bursts are the
+   *  finale show: more sparks, bigger dots, and a mix of colours per burst. */
+  private explodeFirework(at: THREE.Vector3, color: number, grand = false) {
     if (!this.fwGroup) return;
-    const count = 90;
+    const count = grand ? 150 : 90;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const vel = new Float32Array(count * 3);
     const base = new THREE.Color(color);
     const tip = new THREE.Color(0xffffff);
+    // Finale bursts mix three colours so the sky reads as a rainbow of dots.
+    const palette = [base];
+    if (grand) {
+      for (let m = 0; m < 2; m++) {
+        const extra =
+          ParkScene.FW_COLORS[Math.floor(Math.random() * ParkScene.FW_COLORS.length)];
+        palette.push(new THREE.Color(extra));
+      }
+    }
     for (let i = 0; i < count; i++) {
       positions[i * 3] = at.x;
       positions[i * 3 + 1] = at.y;
       positions[i * 3 + 2] = at.z;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
-      const speed = 3.8 + Math.random() * 5.2;
+      const speed = (grand ? 4.6 : 3.8) + Math.random() * (grand ? 6.4 : 5.2);
       vel[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
       vel[i * 3 + 1] = Math.cos(phi) * speed * 0.85 + 1.2;
       vel[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
-      const c = Math.random() < 0.25 ? tip : base;
+      const c =
+        Math.random() < 0.25
+          ? tip
+          : palette[Math.floor(Math.random() * palette.length)];
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
       colors[i * 3 + 2] = c.b;
@@ -17160,7 +17239,7 @@ export class ParkScene {
     geom.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     const mat = new THREE.PointsMaterial({
-      size: 0.9,
+      size: grand ? 1.15 : 0.9,
       map: this.getFwSparkTexture(),
       vertexColors: true,
       transparent: true,
@@ -17173,8 +17252,50 @@ export class ParkScene {
     points.frustumCulled = false;
     this.fwGroup.add(points);
     const maxLife = 1.9;
-    this.fwBursts.push({ points, mat, vel, life: maxLife, maxLife });
+    this.fwBursts.push({ points, mat, vel, life: maxLife, maxLife, grav: 3.4 });
     sound.playFireworkBoom();
+  }
+
+  /** Little glowing dots shed behind a climbing rocket — a sparkler train
+   *  that hangs in the air and fades, so the climb reads as a streak of light. */
+  private spawnFireworkTrail(at: THREE.Vector3, color: number) {
+    if (!this.fwGroup) return;
+    const count = 9;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    const base = new THREE.Color(color);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = at.x;
+      positions[i * 3 + 1] = at.y;
+      positions[i * 3 + 2] = at.z;
+      // A whisper of drift: trails linger where they were shed.
+      vel[i * 3] = (Math.random() - 0.5) * 0.5;
+      vel[i * 3 + 1] = (Math.random() - 0.5) * 0.5;
+      vel[i * 3 + 2] = (Math.random() - 0.5) * 0.5;
+      // Mostly-white sparks: brighten the rocket colour toward white.
+      colors[i * 3] = base.r * 0.55 + 0.45;
+      colors[i * 3 + 1] = base.g * 0.55 + 0.45;
+      colors[i * 3 + 2] = base.b * 0.55 + 0.45;
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.55,
+      map: this.getFwSparkTexture(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geom, mat);
+    points.frustumCulled = false;
+    this.fwGroup.add(points);
+    const maxLife = 0.55;
+    this.fwBursts.push({ points, mat, vel, life: maxLife, maxLife, grav: 0.35 });
   }
   /** Rockets climb, burst into colour showers, and fade — all night long. */
   private updateFireworks(delta: number, elapsed: number) {
@@ -17187,15 +17308,25 @@ export class ParkScene {
       this.launchFireworkRocket();
       if (Math.random() < 0.3) this.launchFireworkRocket();
     }
-    // Rockets climb until they reach their burst height…
+    // Rockets climb until they reach their burst height, shedding little
+    // glowing dots behind them like a sparkler train…
     for (let i = this.fwRockets.length - 1; i >= 0; i--) {
       const r = this.fwRockets[i];
       r.mesh.position.addScaledVector(r.vel, delta);
       r.vel.y -= 2.2 * delta; // gentle deceleration on the way up
+      r.trailAt -= delta;
+      if (r.trailAt <= 0) {
+        r.trailAt = 0.05;
+        this.spawnFireworkTrail(
+          r.mesh.position,
+          (r.mesh.material as THREE.MeshBasicMaterial).color.getHex()
+        );
+      }
       if (r.mesh.position.y >= r.targetY || r.vel.y <= 0.5) {
         this.explodeFirework(
           r.mesh.position.clone(),
-          (r.mesh.material as THREE.MeshBasicMaterial).color.getHex()
+          (r.mesh.material as THREE.MeshBasicMaterial).color.getHex(),
+          this.finalePhase !== "idle"
         );
         this.fwGroup.remove(r.mesh);
         r.mesh.geometry.dispose();
@@ -17218,7 +17349,7 @@ export class ParkScene {
       const arr = attr.array as Float32Array;
       const drag = 1 - 0.55 * delta;
       for (let p = 0; p < attr.count; p++) {
-        b.vel[p * 3 + 1] -= 3.4 * delta; // gravity
+        b.vel[p * 3 + 1] -= b.grav * delta; // gravity
         b.vel[p * 3] *= drag;
         b.vel[p * 3 + 1] *= drag;
         b.vel[p * 3 + 2] *= drag;
@@ -17229,6 +17360,219 @@ export class ParkScene {
       attr.needsUpdate = true;
       b.mat.opacity = Math.min(1, b.life / (b.maxLife * 0.5));
     }
+  }
+
+  // =====================================================================
+  //  The fireworks finale: greeting ends → both dogs tip their muzzles to
+  //  the sky → the song starts and grand rockets bloom over the park → the
+  //  credits reel plays → camera, sky and strolls all restore.
+  // =====================================================================
+
+  /** Once per arrival: after the face-to-face chat, roll the finale. */
+  private maybeStartFinale() {
+    if (this.finalePhase !== "idle") return;
+    this.finalePhase = "gaze";
+    this.finaleT = 0;
+    // The chat is done — clear the greeting bubble so the show owns the
+    // screen (the dogs look up; words would only cover them).
+    this.friendBubbleTimer = 0;
+    this.friendBubbleFor = null;
+    this.onFriendChat?.(null);
+    // Remember the camera so the show can hand it back afterwards.
+    this.finaleCamSave = {
+      phi: this.spherical.phi,
+      radius: this.spherical.radius,
+      target: this.cameraTarget.clone(),
+    };
+    // Both dogs tip their muzzles up to the bright sky.
+    this.dog.skyGaze = true;
+    this.parkFriends.forEach((f) => (f.model.skyGaze = true));
+    // Frame the sky: camera just above head height, tilted up at a point
+    // over the two dogs — dogs at the bottom of the frame, the rockets'
+    // whole climb and every bloom filling the sky above them.
+    const mid = this.dog.group.position.clone();
+    if (this.parkFriends[0]) {
+      mid.lerp(this.parkFriends[0].model.group.position, 0.5);
+    }
+    const targetY = 3.3;
+    this.cameraTarget.set(mid.x, targetY, mid.z);
+    // Pick the viewing azimuth: the park edge is ringed with trees, and a
+    // camera dropped in one of them sees nothing but black canopy. Sweep
+    // out from the current direction and take the first one whose
+    // sight-line to the dogs clears every prop.
+    const R = 10.5;
+    const camY = 1.2;
+    const dy = camY - targetY;
+    const horiz = Math.sqrt(Math.max(1, R * R - dy * dy));
+    const az0 = Math.atan2(
+      this.camera.position.x - mid.x,
+      this.camera.position.z - mid.z
+    );
+    // Obstacles: prop-sized scene meshes. The dogs and their visitor are
+    // excluded by identity (they're meant to be in shot); everything else
+    // near the view counts, thin posts included.
+    const obstacles: { c: THREE.Vector3; r: number }[] = [];
+    const castGroups = new Set<THREE.Object3D>([
+      this.dog.group,
+      ...this.parkFriends.map((f) => f.model.group),
+    ]);
+    const isCast = (o: THREE.Object3D | null): boolean => {
+      for (let a = o; a; a = a.parent) if (castGroups.has(a)) return true;
+      return false;
+    };
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.geometry || isCast(o)) return;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      const bs = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld);
+      if (bs.radius < 0.25 || bs.radius > 12 || bs.center.y > 10) return;
+      obstacles.push({ c: bs.center.clone(), r: bs.radius });
+    });
+    // Score an azimuth by what a camera standing there would see: a prop
+    // near the camera or overlapping the view cone ruins the shot, while far
+    // trees are just the horizon line. Returns the smallest angular gap
+    // between the view axis and any close prop's silhouette edge.
+    const clearanceAt = (az: number) => {
+      const cx = mid.x + Math.sin(az) * horiz;
+      const cz = mid.z + Math.cos(az) * horiz;
+      let vx = mid.x - cx;
+      let vy = targetY - camY;
+      let vz = mid.z - cz;
+      const vl = Math.hypot(vx, vy, vz) || 1;
+      vx /= vl;
+      vy /= vl;
+      vz /= vl;
+      let worst = Infinity;
+      for (const ob of obstacles) {
+        const ox = ob.c.x - cx;
+        const oy = ob.c.y - camY;
+        const oz = ob.c.z - cz;
+        const dist = Math.hypot(ox, oy, oz);
+        if (dist > 16) continue; // far props are scenery, not blockers
+        if (dist < ob.r + 2.5) return -1000 + dist; // camera in/near a prop
+        const cosA = (ox * vx + oy * vy + oz * vz) / dist;
+        const ang = Math.acos(Math.max(-1, Math.min(1, cosA)));
+        const angR = Math.asin(Math.min(1, ob.r / dist));
+        worst = Math.min(worst, ang - angR);
+      }
+      return worst;
+    };
+    let bestAz = az0;
+    let bestClear = clearanceAt(az0);
+    for (let k = 1; k <= 12 && bestClear <= 0.22; k++) {
+      for (const az of [az0 + (k * Math.PI) / 12, az0 - (k * Math.PI) / 12]) {
+        const cl = clearanceAt(az);
+        if (cl > bestClear + 0.2) {
+          bestClear = cl;
+          bestAz = az;
+        }
+      }
+    }
+    // Convert the chosen viewpoint into the orbit params the camera eases on,
+    // unwrapped to the nearest turn so the swing is always the short way.
+    const off = new THREE.Vector3(
+      Math.sin(bestAz) * horiz,
+      dy,
+      Math.cos(bestAz) * horiz
+    );
+    this.spherical.setFromVector3(off);
+    this.spherical.radius = R;
+    const curTheta = this.camSmoothSpherical?.theta ?? this.spherical.theta;
+    while (this.spherical.theta - curTheta > Math.PI)
+      this.spherical.theta -= Math.PI * 2;
+    while (this.spherical.theta - curTheta < -Math.PI)
+      this.spherical.theta += Math.PI * 2;
+    // Fireworks need a dark sky — outside countdown week, slip to night.
+    if (this.timeOfDay !== "night") {
+      this.finaleSavedTime = this.timeOfDay;
+      this.setTimeOfDay("night");
+    }
+  }
+
+  /** Drives the finale timeline; called every frame from the animate loop. */
+  private updateFinale(delta: number) {
+    if (this.finalePhase === "idle") return;
+    this.finaleT += delta;
+    if (this.finalePhase === "gaze") {
+      // A beat of muzzles-up before the first rocket.
+      if (this.finaleT > 1.6) {
+        this.finalePhase = "show";
+        this.finaleT = 0;
+        this.finaleNextLaunchAt = 0;
+      }
+      return;
+    }
+    if (this.finalePhase === "show") {
+      // A slow cinematic push-in across the nine seconds of the show.
+      if (this.spherical.radius > 9.6) {
+        this.spherical.radius = Math.max(9.6, this.spherical.radius - delta * 0.12);
+      }
+      if (this.finaleT >= this.finaleNextLaunchAt) {
+        this.finaleNextLaunchAt = this.finaleT + 0.8 + Math.random() * 0.7;
+        this.launchFireworkRocket(true);
+        if (Math.random() < 0.45) this.launchFireworkRocket(true);
+        // The song starts with the first blooms.
+        this.startFinaleSong();
+      }
+      if (this.finaleT > 9.5) {
+        this.finalePhase = "credits";
+        this.onFinaleCredits?.(true);
+      }
+    }
+    // "credits": App owns the reel; endFinale() restores everything.
+  }
+
+  /** The finale song: the user's track, played from the first bloom on. */
+  private startFinaleSong() {
+    if (this.finaleSong) return;
+    const a = new Audio("/audio/newyear-song.mp3");
+    a.volume = 0.85;
+    this.finaleSong = a;
+    a.play().catch(() => {
+      // Autoplay policies: never let a rejected promise break the show.
+    });
+  }
+
+  private stopFinaleSong(fadeSeconds = 1.6) {
+    const a = this.finaleSong;
+    if (!a) return;
+    this.finaleSong = null;
+    const v0 = a.volume;
+    const t0 = performance.now();
+    const fade = () => {
+      const k = Math.min(1, (performance.now() - t0) / (fadeSeconds * 1000));
+      a.volume = v0 * (1 - k);
+      if (k >= 1) {
+        a.pause();
+        a.currentTime = 0;
+      } else {
+        requestAnimationFrame(fade);
+      }
+    };
+    fade();
+  }
+
+  /** App calls this when the credits reel ends: hand everything back. */
+  public endFinale() {
+    if (this.finalePhase === "idle") return;
+    this.finalePhase = "idle";
+    this.dog.skyGaze = false;
+    this.parkFriends.forEach((f) => (f.model.skyGaze = false));
+    this.stopFinaleSong();
+    if (this.finaleCamSave) {
+      this.spherical.phi = this.finaleCamSave.phi;
+      this.spherical.radius = this.finaleCamSave.radius;
+      this.cameraTarget.copy(this.finaleCamSave.target);
+      this.finaleCamSave = null;
+    }
+    if (this.finaleSavedTime && this.timeOfDay !== this.finaleSavedTime) {
+      this.setTimeOfDay(this.finaleSavedTime);
+      this.finaleSavedTime = null;
+    }
+    // Friends pick their strolls back up.
+    this.parkFriends.forEach((f) => {
+      if (f.greet <= 0 && !f.target) f.wait = 0.4;
+    });
   }
 
   private start() {
@@ -17302,6 +17646,8 @@ export class ParkScene {
       this.updateBirthday(delta, elapsed);
       // Friends summoned from the Happy Fone: greet, then stroll the park
       this.updateParkFriends(delta, elapsed);
+      // …and the fireworks finale that closes each visit
+      this.updateFinale(delta);
       // Café patrons chatter + barista idle animation
       this.updateCafe(delta, elapsed);
 
