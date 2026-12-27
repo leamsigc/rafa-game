@@ -11510,8 +11510,9 @@ export class ParkScene {
         if (f.greet <= 0) {
           f.model.setAction("idle");
           f.wait = 0.4 + Math.random() * 1.2;
-          // The chat is done — time for the fireworks finale.
-          this.maybeStartFinale();
+          // Chat done — the visitor wanders off to stroll the park. The
+          // party itself is kicked off by the App's bottom-screen countdown
+          // via startPartyFinale() when it reaches zero.
         }
         return;
       }
@@ -17434,6 +17435,21 @@ export class ParkScene {
   // =====================================================================
 
   /** Once per arrival: after the face-to-face chat, roll the finale. */
+  /** True while the fireworks finale owns the screen (gaze/show/credits). */
+  public isFinaleRunning(): boolean {
+    return this.finalePhase !== "idle";
+  }
+
+  /**
+   * The party countdown hit zero: roll the fireworks finale — but only while
+   * friends are actually still in the park. Close the tab or reload and the
+   * visitors are gone, so there is no party to finish.
+   */
+  public startPartyFinale() {
+    if (this.parkFriends.length === 0) return;
+    this.maybeStartFinale();
+  }
+
   private maybeStartFinale() {
     if (this.finalePhase !== "idle") return;
     this.finalePhase = "gaze";

@@ -71,6 +71,7 @@ import {
 } from "./features/newyear/FriendChatBubble";
 import { NewYearFinaleCredits } from "./features/newyear/NewYearFinaleCredits";
 import { NewYearCountdown } from "./features/newyear/NewYearCountdown";
+import { PartyCountdown } from "./features/newyear/PartyCountdown";
 import { loadNyState, markNyPromptShown, type NyFriend } from "./features/newyear/nyStore";
 import { HalloweenTrickOrTreat } from "./features/seasonal/HalloweenTrickOrTreat";
 import { HalloweenCandyUnpack, type CandyLine } from "./features/seasonal/HalloweenCandyUnpack";
@@ -1105,7 +1106,11 @@ export default function App() {
     // Friend chat + fireworks finale beat signals for the UI layer.
     scene.onFriendChat = (c) => setFriendChat(c);
     scene.onFinaleCredits = (s) => setFinaleCredits(s);
-    scene.onFinaleCinematic = (a) => setFinaleCinematic(a);
+    scene.onFinaleCinematic = (a) => {
+      setFinaleCinematic(a);
+      // The show owns the screen — any pending party countdown steps aside.
+      if (a) clearPartyTimers();
+    };
     // Dev-only escape hatch for QA in the browser console.
     if (import.meta.env.DEV) {
       (window as unknown as { __dogScene?: ParkScene }).__dogScene = scene;
@@ -1786,8 +1791,62 @@ export default function App() {
   const [finaleCinematic, setFinaleCinematic] = useState<boolean>(false);
   const pendingFriendRef = useRef<NyFriend | null>(null);
 
+  // ---- New Year party: session-only guests + the 10→0 countdown ----
+  // Friends live ONLY in this session: close or reload the tab and they are
+  // gone (the phone shows them idle again). Once guests are in the park,
+  // the party counts in — a big bottom bubble ticks 10, 9, 8… while the
+  // friends stroll, and at zero the fireworks finale takes the sky. Calling
+  // another friend restarts the count so everyone gets arrival time.
+  const [sessionInvited, setSessionInvited] = useState<string[]>([]);
+  const [partyCountdown, setPartyCountdown] = useState<number | null>(null);
+  const partyDelayRef = useRef<number | null>(null);
+  const partyTickRef = useRef<number | null>(null);
+  const partyZeroRef = useRef<number | null>(null);
+
+  const clearPartyTimers = () => {
+    if (partyDelayRef.current !== null) window.clearTimeout(partyDelayRef.current);
+    if (partyTickRef.current !== null) window.clearInterval(partyTickRef.current);
+    if (partyZeroRef.current !== null) window.clearTimeout(partyZeroRef.current);
+    partyDelayRef.current = null;
+    partyTickRef.current = null;
+    partyZeroRef.current = null;
+  };
+
+  const schedulePartyCountdown = () => {
+    clearPartyTimers();
+    setPartyCountdown(null);
+    // Never count in over a show that is already rolling.
+    if (parkSceneRef.current?.isFinaleRunning()) return;
+    // Give the newest visitor a few seconds to greet Happy face-to-face,
+    // then count the party in from ten.
+    partyDelayRef.current = window.setTimeout(() => {
+      partyDelayRef.current = null;
+      if (parkSceneRef.current?.isFinaleRunning()) return;
+      setPartyCountdown(10);
+      let left = 10;
+      partyTickRef.current = window.setInterval(() => {
+        left -= 1;
+        setPartyCountdown(left);
+        if (left <= 0) {
+          if (partyTickRef.current !== null) window.clearInterval(partyTickRef.current);
+          partyTickRef.current = null;
+          // Zero: a beat of "NOW!", then the fireworks own the sky. The
+          // scene itself refuses the finale if the park emptied out.
+          partyZeroRef.current = window.setTimeout(() => {
+            partyZeroRef.current = null;
+            setPartyCountdown(null);
+            parkSceneRef.current?.startPartyFinale();
+          }, 900);
+        }
+      }, 1000);
+    }, 6000);
+  };
+
+  useEffect(() => clearPartyTimers, []);
+
   const handleFriendCalled = (friend: NyFriend) => {
     pendingFriendRef.current = friend;
+    setSessionInvited((prev) => (prev.includes(friend.id) ? prev : [...prev, friend.id]));
     setIris("shrink");
   };
 
@@ -1796,7 +1855,11 @@ export default function App() {
     handleClosePhone();
     const friend = pendingFriendRef.current;
     pendingFriendRef.current = null;
-    if (friend) parkSceneRef.current?.summonFriend(friend, stats.name);
+    if (friend) {
+      parkSceneRef.current?.summonFriend(friend, stats.name);
+      // A guest just arrived — the party counts in from ten behind them.
+      schedulePartyCountdown();
+    }
     setIris("open");
   };
 
@@ -4292,6 +4355,7 @@ export default function App() {
             setShowAlbum(true);
           }}
           onFriendCalled={handleFriendCalled}
+          invitedFriendIds={sessionInvited}
         />
       )}
       {/* Stage transition: circle wipes to black, the friend appears, circle
@@ -4319,6 +4383,9 @@ export default function App() {
       />
       {/* The visiting friend's line — big and readable at the screen bottom. */}
       <FriendChatBubble chat={friendChat} />
+      {/* The party counts in at the very bottom: 10… 9… 8… and at zero the
+          fireworks finale takes over the sky. */}
+      <PartyCountdown seconds={partyCountdown} />
       {/* Live New Year countdown — steps aside for the sky-only finale. */}
       <NewYearCountdown
         hidden={finaleCinematic || photoMode || menuVisible || anyModalOpen}

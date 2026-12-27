@@ -1,14 +1,15 @@
 /**
- * Persistence for the New Year countdown week (Dec 27–31):
- * which friends Happy has called and whether the invite prompt has been shown.
+ * Persistence for the New Year countdown week (Dec 27–31).
+ *
+ * Deliberately tiny: only whether the invite prompt has been shown. Which
+ * friends are in the park is SESSION state — close or reload the tab and the
+ * visitors are gone, exactly like real guests who had to head home.
  */
 import type { DogBreed } from "../../types/pet";
 
 const NY_KEY = "happy_newyear_v1";
 
 export interface NyState {
-  /** Friend ids Happy has successfully called for the party. */
-  invitedFriends: string[];
   /** The "want to invite friends?" prompt has been shown once. */
   promptShown: boolean;
 }
@@ -71,14 +72,13 @@ export function loadNyState(): NyState {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<NyState>;
       return {
-        invitedFriends: Array.isArray(parsed.invitedFriends) ? parsed.invitedFriends : [],
         promptShown: !!parsed.promptShown,
       };
     }
   } catch {
     // ignore corrupted data
   }
-  return { invitedFriends: [], promptShown: false };
+  return { promptShown: false };
 }
 
 function saveNyState(state: NyState) {
@@ -94,12 +94,4 @@ export function markNyPromptShown() {
   const state = loadNyState();
   state.promptShown = true;
   saveNyState(state);
-}
-
-/** Mark a friend as invited; returns the fresh state (for "all invited?" checks). */
-export function markFriendInvited(id: string): NyState {
-  const state = loadNyState();
-  if (!state.invitedFriends.includes(id)) state.invitedFriends.push(id);
-  saveNyState(state);
-  return state;
 }

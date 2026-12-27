@@ -4,7 +4,7 @@ import confetti from "canvas-confetti";
 import { sound } from "../../utils/audio";
 import { useT, useLanguage } from "../i18n/I18nContext";
 import { getToday, todaySummaryText } from "../journal/dayJournal";
-import { NY_FRIENDS, loadNyState, markFriendInvited, type NyFriend } from "./nyStore";
+import { NY_FRIENDS, type NyFriend } from "./nyStore";
 
 type PhoneView = "home" | "friends" | "journal";
 type CallStatus = "idle" | "calling" | "answered";
@@ -27,6 +27,9 @@ interface PhoneModalProps {
   variant?: "centered" | "side";
   /** A friend picked up — summon them into the park. */
   onFriendCalled?: (friend: NyFriend) => void;
+  /** Friend ids already invited THIS session (they are in the park and
+   *  strolling). Session-only on purpose: a reload sends everyone home. */
+  invitedFriendIds?: string[];
 }
 
 function daysUntilNewYear(): number {
@@ -36,8 +39,7 @@ function daysUntilNewYear(): number {
   return Math.max(0, Math.ceil((ny.getTime() - now.getTime()) / 86400000));
 }
 
-function initialCallStatuses(): Record<string, CallStatus> {
-  const invited = loadNyState().invitedFriends;
+function initialCallStatuses(invited: string[]): Record<string, CallStatus> {
   const map: Record<string, CallStatus> = {};
   NY_FRIENDS.forEach((f) => {
     map[f.id] = invited.includes(f.id) ? "answered" : "idle";
@@ -50,11 +52,16 @@ function initialCallStatuses(): Record<string, CallStatus> {
  * handset with three apps: call friends for the party, open the photo
  * album, and read today's journal.
  */
-export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpenPhotos, variant = "centered", onFriendCalled }) => {
+export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpenPhotos, variant = "centered", onFriendCalled, invitedFriendIds = [] }) => {
   const t = useT();
   const language = useLanguage();
   const [view, setView] = useState<PhoneView>("home");
-  const [callStatus, setCallStatus] = useState<Record<string, CallStatus>>(initialCallStatuses);
+  const [callStatus, setCallStatus] = useState<Record<string, CallStatus>>(() =>
+    initialCallStatuses(invitedFriendIds)
+  );
+  // Mirror of who has picked up, for the "whole pack said yes" check without
+  // fighting React's state batching.
+  const answeredRef = useRef<Set<string>>(new Set(invitedFriendIds));
   const [conversation, setConversation] = useState<CallConversation | null>(null);
   const timersRef = useRef<number[]>([]);
   useEffect(
@@ -76,10 +83,10 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
     sound.playPhoneRing();
     setCallStatus((prev) => ({ ...prev, [id]: "calling" }));
     const timer = window.setTimeout(() => {
-      const state = markFriendInvited(id);
       setCallStatus((prev) => ({ ...prev, [id]: "answered" }));
+      answeredRef.current.add(id);
       sound.playSelectDing();
-      if (state.invitedFriends.length >= NY_FRIENDS.length) {
+      if (answeredRef.current.size >= NY_FRIENDS.length) {
         // The whole pack said yes — party confirmed!
         confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
         sound.playRewardFanfare();
