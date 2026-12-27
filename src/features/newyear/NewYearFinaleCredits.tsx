@@ -50,7 +50,7 @@ export const NewYearFinaleCredits: React.FC<NewYearFinaleCreditsProps> = ({
   };
   return (
     <div
-      className="fixed inset-0 z-[150] flex cursor-pointer items-center justify-center bg-black animate-in fade-in duration-700"
+      className="credits-fade-in fixed inset-0 z-[150] flex cursor-pointer items-center justify-center bg-black"
       onClick={skip}
       title="Skip credits"
     >

@@ -1104,6 +1104,7 @@ export default function App() {
     // Friend chat + fireworks finale beat signals for the UI layer.
     scene.onFriendChat = (c) => setFriendChat(c);
     scene.onFinaleCredits = (s) => setFinaleCredits(s);
+    scene.onFinaleCinematic = (a) => setFinaleCinematic(a);
     // Dev-only escape hatch for QA in the browser console.
     if (import.meta.env.DEV) {
       (window as unknown as { __dogScene?: ParkScene }).__dogScene = scene;
@@ -1781,6 +1782,7 @@ export default function App() {
   // The visitor's line (bottom bubble) + the finale credits reel.
   const [friendChat, setFriendChat] = useState<FriendChat | null>(null);
   const [finaleCredits, setFinaleCredits] = useState<boolean>(false);
+  const [finaleCinematic, setFinaleCinematic] = useState<boolean>(false);
   const pendingFriendRef = useRef<NyFriend | null>(null);
 
   const handleFriendCalled = (friend: NyFriend) => {
@@ -3667,8 +3669,16 @@ export default function App() {
         />
       )}
 
-      {/* Interactive HUD & Actions Layer (hidden during Photo Mode) */}
-      {!photoMode && !menuVisible && !showWardrobe && <PetActionButtons
+      {/* Interactive HUD & Actions Layer (hidden during Photo Mode).
+          The whole layer fades away while the fireworks finale owns the
+          screen, so the show plays clean, and fades back with the park. */}
+      {!photoMode && !menuVisible && !showWardrobe && (
+        <div
+          className={`hud-fade pointer-events-none ${
+            finaleCinematic ? "hud-hidden" : ""
+          }`}
+        >
+      <PetActionButtons
         stats={stats}
         emotion={emotion}
         currentAction={currentAction}
@@ -3730,7 +3740,9 @@ export default function App() {
         illnessId={stats.illness ?? null}
         onPauseToTitle={handlePauseToTitle}
         onOpenDungeons={handleOpenDungeonsFromGame}
-      />}
+      />
+        </div>
+      )}
 
       {/* Daily Missions live on the park notice board — no on-screen HUD. */}
 
@@ -4289,6 +4301,21 @@ export default function App() {
           onDone={iris === "shrink" ? handleIrisShrunk : () => setIris(null)}
         />
       )}
+      {/* Cinematic letterbox: black bars slide in while the fireworks finale
+          owns the screen, so the show plays like a movie moment. They are
+          click-through — the game underneath stays operable. */}
+      <div
+        aria-hidden
+        className={`pointer-events-none fixed inset-x-0 top-0 z-[92] h-[7vh] min-h-8 bg-black transition-transform duration-1000 ease-in-out ${
+          finaleCinematic ? "translate-y-0" : "-translate-y-full"
+        }`}
+      />
+      <div
+        aria-hidden
+        className={`pointer-events-none fixed inset-x-0 bottom-0 z-[92] h-[7vh] min-h-8 bg-black transition-transform duration-1000 ease-in-out ${
+          finaleCinematic ? "translate-y-0" : "translate-y-full"
+        }`}
+      />
       {/* The visiting friend's line — big and readable at the screen bottom. */}
       <FriendChatBubble chat={friendChat} />
       {/* Fireworks finale: the credits reel closes the visit. */}

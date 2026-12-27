@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { Dog3D } from "./DogModel";
 import { DogAction, DogBreed, BedColors, HouseViewMode, HouseRoom } from "../../types/pet";
 import type { TabletopGameId } from "../tabletop/tabletopData";
@@ -366,6 +367,9 @@ export class ParkScene {
   ) => void;
   /** Finale beat signals for App: the credits reel on/off. */
   public onFinaleCredits?: (show: boolean) => void;
+  /** Cinematic letterbox: true while the finale owns the screen, false once
+   *  it hands the park back. App slides black bars in/out on this. */
+  public onFinaleCinematic?: (active: boolean) => void;
   // ── Fireworks finale: the greeting ends → both dogs tip their muzzles to
   // the sky → the song starts and rockets bloom over the park → the credits
   // reel plays → camera, sky and strolls all restore.
@@ -373,6 +377,10 @@ export class ParkScene {
   private finaleT = 0;
   private finaleNextLaunchAt = 0;
   private finaleSong: HTMLAudioElement | null = null;
+  /** CC0 starry-night HDRI (Poly Haven) swapped in behind the painted dome. */
+  private finaleSkyTex: THREE.Texture | null = null;
+  /** Warm cinematic fill from the camera side so the dogs read at night. */
+  private finaleFillLight: THREE.DirectionalLight | null = null;
   private finaleSavedTime: TimeOfDay | null = null;
   private finaleCamSave: {
     phi: number;
@@ -17378,6 +17386,10 @@ export class ParkScene {
     this.friendBubbleTimer = 0;
     this.friendBubbleFor = null;
     this.onFriendChat?.(null);
+    this.loadFinaleSky();
+    // The song rises with the look-up — first notes as the muzzles tip up.
+    this.startFinaleSong();
+    this.onFinaleCinematic?.(true);
     // Remember the camera so the show can hand it back afterwards.
     this.finaleCamSave = {
       phi: this.spherical.phi,
@@ -17408,10 +17420,9 @@ export class ParkScene {
       this.camera.position.x - mid.x,
       this.camera.position.z - mid.z
     );
-    // Obstacles: prop-sized scene meshes. The dogs and their visitor are
-    // excluded by identity (they're meant to be in shot); everything else
-    // near the view counts, thin posts included.
-    const obstacles: { c: THREE.Vector3; r: number }[] = [];
+    // Blockers: every solid prop in the park — barns and buildings included
+    // (a sphere-size cap once let the camera hide *inside* a barn). The dogs
+    // and their visitor are excluded by identity; they're meant to be in shot.
     const castGroups = new Set<THREE.Object3D>([
       this.dog.group,
       ...this.parkFriends.map((f) => f.model.group),
@@ -17420,50 +17431,100 @@ export class ParkScene {
       for (let a = o; a; a = a.parent) if (castGroups.has(a)) return true;
       return false;
     };
+    const blockers: { m: THREE.Mesh; c: THREE.Vector3; r: number; box: THREE.Box3 }[] = [];
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.geometry || isCast(o)) return;
       if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
       const bs = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld);
-      if (bs.radius < 0.25 || bs.radius > 12 || bs.center.y > 10) return;
-      obstacles.push({ c: bs.center.clone(), r: bs.radius });
+      // No size cap: barns and houses count as blockers. Only ground and
+      // sky dome (huge spheres) are skipped — their boxes would swallow
+      // the whole park.
+      if (bs.radius < 0.2 || bs.radius > 60 || bs.center.y > 14) return;
+      blockers.push({
+        m,
+        c: bs.center.clone(),
+        r: bs.radius,
+        box: new THREE.Box3().setFromObject(m),
+      });
     });
-    // Score an azimuth by what a camera standing there would see: a prop
-    // near the camera or overlapping the view cone ruins the shot, while far
-    // trees are just the horizon line. Returns the smallest angular gap
-    // between the view axis and any close prop's silhouette edge.
-    const clearanceAt = (az: number) => {
-      const cx = mid.x + Math.sin(az) * horiz;
-      const cz = mid.z + Math.cos(az) * horiz;
-      let vx = mid.x - cx;
-      let vy = targetY - camY;
-      let vz = mid.z - cz;
+    const blockerMeshes = blockers.map((b) => b.m);
+    // Sight-lines: each dog's head plus a point between the dogs at chest
+    // height. The frame has to show all of them — sky and all.
+    const sightPts: THREE.Vector3[] = [
+      this.dog.group.position.clone().add(new THREE.Vector3(0, 1.45, 0)),
+      new THREE.Vector3(mid.x, 2.1, mid.z),
+    ];
+    for (const f of this.parkFriends) {
+      sightPts.push(
+        f.model.group.position.clone().add(new THREE.Vector3(0, 1.45, 0))
+      );
+    }
+    const ray = new THREE.Raycaster();
+    const dirV = new THREE.Vector3();
+    // Score a candidate camera position: hard-fail if the camera would sit
+    // inside a prop or any sight-line is blocked; otherwise prefer the open
+    // sky (biggest angular gap to nearby props) with a nudge back toward the
+    // current view so the swing stays short.
+    const scoreAt = (az: number) => {
+      const C = new THREE.Vector3(
+        mid.x + Math.sin(az) * horiz,
+        camY,
+        mid.z + Math.cos(az) * horiz
+      );
+      for (const ob of blockers) {
+        // Exact world-box test: a bounding SPHERE overestimates boxy
+        // buildings, so a sphere test would veto every view of the park
+        // from near the barn.
+        const b = ob.box;
+        if (
+          C.x > b.min.x - 0.5 && C.x < b.max.x + 0.5 &&
+          C.y > b.min.y - 0.5 && C.y < b.max.y + 0.5 &&
+          C.z > b.min.z - 0.5 && C.z < b.max.z + 0.5
+        )
+          return { ok: false, hits: 99, margin: -99 };
+      }
+      let hits = 0;
+      for (const P of sightPts) {
+        dirV.subVectors(P, C);
+        const len = dirV.length();
+        dirV.normalize();
+        ray.set(C, dirV);
+        ray.far = len - 0.7;
+        if (ray.intersectObjects(blockerMeshes, false).length > 0) hits++;
+      }
+      if (hits > 0) return { ok: false, hits, margin: -hits };
+      let vx = mid.x - C.x;
+      let vy = 2.1 - C.y;
+      let vz = mid.z - C.z;
       const vl = Math.hypot(vx, vy, vz) || 1;
       vx /= vl;
       vy /= vl;
       vz /= vl;
       let worst = Infinity;
-      for (const ob of obstacles) {
-        const ox = ob.c.x - cx;
-        const oy = ob.c.y - camY;
-        const oz = ob.c.z - cz;
+      for (const ob of blockers) {
+        if (ob.r > 8) continue; // big scenery shapes the horizon, not the shot
+        const ox = ob.c.x - C.x;
+        const oy = ob.c.y - C.y;
+        const oz = ob.c.z - C.z;
         const dist = Math.hypot(ox, oy, oz);
-        if (dist > 16) continue; // far props are scenery, not blockers
-        if (dist < ob.r + 2.5) return -1000 + dist; // camera in/near a prop
+        if (dist > 16) continue;
         const cosA = (ox * vx + oy * vy + oz * vz) / dist;
         const ang = Math.acos(Math.max(-1, Math.min(1, cosA)));
         const angR = Math.asin(Math.min(1, ob.r / dist));
         worst = Math.min(worst, ang - angR);
       }
-      return worst;
+      const margin = worst === Infinity ? 1 : worst;
+      return { ok: true, hits: 0, margin: margin - Math.abs(az - az0) * 0.01 };
     };
     let bestAz = az0;
-    let bestClear = clearanceAt(az0);
-    for (let k = 1; k <= 12 && bestClear <= 0.22; k++) {
+    let best = scoreAt(az0);
+    for (let k = 1; k <= 12; k++) {
       for (const az of [az0 + (k * Math.PI) / 12, az0 - (k * Math.PI) / 12]) {
-        const cl = clearanceAt(az);
-        if (cl > bestClear + 0.2) {
-          bestClear = cl;
+        const s = scoreAt(az);
+        const better = s.ok !== best.ok ? s.ok : s.ok ? s.margin > best.margin : s.hits < best.hits;
+        if (better) {
+          best = s;
           bestAz = az;
         }
       }
@@ -17482,6 +17543,16 @@ export class ParkScene {
       this.spherical.theta -= Math.PI * 2;
     while (this.spherical.theta - curTheta < -Math.PI)
       this.spherical.theta += Math.PI * 2;
+    // A warm fill from the camera side: fireworks are points of light, not
+    // lamps, so without this the dogs are silhouettes against the sky.
+    const camPos = new THREE.Vector3()
+      .setFromSpherical(this.spherical)
+      .add(new THREE.Vector3(mid.x, targetY, mid.z));
+    const fill = new THREE.DirectionalLight(0xffd9a8, 0.5);
+    fill.position.set(camPos.x, camPos.y + 1.6, camPos.z);
+    fill.target.position.set(mid.x, mid.y + 1.1, mid.z);
+    this.scene.add(fill, fill.target);
+    this.finaleFillLight = fill;
     // Fireworks need a dark sky — outside countdown week, slip to night.
     if (this.timeOfDay !== "night") {
       this.finaleSavedTime = this.timeOfDay;
@@ -17511,8 +17582,6 @@ export class ParkScene {
         this.finaleNextLaunchAt = this.finaleT + 0.8 + Math.random() * 0.7;
         this.launchFireworkRocket(true);
         if (Math.random() < 0.45) this.launchFireworkRocket(true);
-        // The song starts with the first blooms.
-        this.startFinaleSong();
       }
       if (this.finaleT > 9.5) {
         this.finalePhase = "credits";
@@ -17520,6 +17589,36 @@ export class ParkScene {
       }
     }
     // "credits": App owns the reel; endFinale() restores everything.
+  }
+
+  /** The finale sky: a real CC0 starfield (Poly Haven HDRI) replaces the
+   *  painted dome so the fireworks bloom against genuine stars. If the HDRI
+   *  is missing the painted dome stays — the show never depends on it. */
+  private loadFinaleSky() {
+    if (this.finaleSkyTex) {
+      this.scene.background = this.finaleSkyTex;
+      // The raw HDRI is hot; dial it down so stars sit on a true night sky
+      // and the fireworks keep their contrast.
+      this.scene.backgroundIntensity = 0.3;
+      this.skyDome.visible = false;
+      return;
+    }
+    new HDRLoader().load(
+      "/env/satara_night_2k.hdr",
+      (tex) => {
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        this.finaleSkyTex = tex;
+        if (this.finalePhase !== "idle") {
+          this.scene.background = tex;
+          this.scene.backgroundIntensity = 0.3;
+          this.skyDome.visible = false;
+        }
+      },
+      undefined,
+      () => {
+        // No HDRI on this install: keep the painted dome, carry on.
+      }
+    );
   }
 
   /** The finale song: the user's track, played from the first bloom on. */
@@ -17556,6 +17655,16 @@ export class ParkScene {
   public endFinale() {
     if (this.finalePhase === "idle") return;
     this.finalePhase = "idle";
+    this.onFinaleCinematic?.(false);
+    // Hand the sky back: painted dome returns, HDRI steps aside (it stays
+    // cached so the next finale swaps in instantly).
+    this.scene.background = null;
+    this.scene.backgroundIntensity = 1;
+    this.skyDome.visible = true;
+    if (this.finaleFillLight) {
+      this.scene.remove(this.finaleFillLight, this.finaleFillLight.target);
+      this.finaleFillLight = null;
+    }
     this.dog.skyGaze = false;
     this.parkFriends.forEach((f) => (f.model.skyGaze = false));
     this.stopFinaleSong();

@@ -205,3 +205,31 @@
   50%      { transform: translateY(-7%) rotate(2deg); }
 }
 .gm-float { animation: gmFloat 1.7s ease-in-out infinite; }
+
+/* Friend chat bubble: soft rise-in from below when a friend speaks. */
+@keyframes friendBubbleIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.friend-bubble-in { animation: friendBubbleIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Finale credits reel: fade up from black, like a real ending title. */
+@keyframes creditsFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.credits-fade-in { animation: creditsFadeIn 0.9s ease-out both; }
+
+/* HUD layer fade for the cinematic finale: opacity glides, visibility only
+   flips once the fade is done, so the layer stays clickable while visible
+   and fully inert (and un-hit-testable) while the show owns the screen. */
+.hud-fade {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.7s ease, visibility 0s linear 0s;
+}
+.hud-fade.hud-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.7s ease, visibility 0s linear 0.7s;
+}

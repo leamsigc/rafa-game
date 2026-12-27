@@ -1191,8 +1191,10 @@ export class Dog3D {
     if (this.skyGazeK > 0.001) {
       const g = this.skyGazeK * this.skyGazeK * (3 - 2 * this.skyGazeK);
       const sway = Math.sin(elapsed * 1.6) * 0.05 * g;
-      this.neckMesh.rotation.x += 0.62 * g;
-      this.headMesh.rotation.x += 0.42 * g + sway;
+      // Negative x is muzzle-UP on this rig (idle rest is -0.35): tipping
+      // the neck and head the other way reads as "watching the sky".
+      this.neckMesh.rotation.x -= 0.55 * g;
+      this.headMesh.rotation.x -= 0.32 * g + sway;
       this.headMesh.rotation.z += 0.07 * g;
     }
 
