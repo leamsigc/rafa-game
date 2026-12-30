@@ -309,6 +309,18 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ dogName, onClose, onOpen
                     🎊 {t("Everyone said yes! See you at midnight!")}
                   </p>
                 )}
+                {!allInvited && (
+                  <button
+                    onClick={() => {
+                      NY_FRIENDS.forEach((f) => {
+                        if (callStatus[f.id] !== "answered") startCall(f.id);
+                      });
+                    }}
+                    className="w-full rounded-xl bg-indigo-500 px-3 py-2 text-xs font-bold text-white shadow-md shadow-indigo-950/30 transition hover:bg-indigo-400 active:scale-95"
+                  >
+                    📞 {t("Call all friends")}
+                  </button>
+                )}
                 <ul className="space-y-2.5">
                   {NY_FRIENDS.map((f) => {
                     const status = callStatus[f.id];

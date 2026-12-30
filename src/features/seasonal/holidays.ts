@@ -78,13 +78,17 @@ export function getCurrentHoliday(date: Date = new Date()): HolidayId {
 }
 
 /**
- * New Year countdown week: Dec 27 – Dec 31.
+ * New Year countdown week: Dec 29 – Jan 1.
  * While active the world is locked to night ("always night"), fireworks
  * burst over the park, and the hallway shelf grows Happy's phone so he
  * can call friends over for the party.
  */
 export function isNewYearCountdownActive(date: Date = new Date()): boolean {
-  return date.getMonth() === 11 && date.getDate() >= 27;
+  // Active Dec 29 – Jan 1 (until 1 AM), so the sky stays night through the
+  // party and only turns back to day at 1 AM on Jan 1.
+  if (date.getMonth() === 11 && date.getDate() >= 29) return true;
+  if (date.getMonth() === 0 && date.getDate() === 1 && date.getHours() === 0) return true;
+  return false;
 }
 
 export function getHolidayMeta(holiday: HolidayId): HolidayMeta | null {

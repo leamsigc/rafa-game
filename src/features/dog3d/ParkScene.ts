@@ -17445,8 +17445,8 @@ export class ParkScene {
    * friends are actually still in the park. Close the tab or reload and the
    * visitors are gone, so there is no party to finish.
    */
-  public startPartyFinale() {
-    if (this.parkFriends.length === 0) return;
+  public startPartyFinale(force = false) {
+    if (!force && this.parkFriends.length === 0) return;
     this.maybeStartFinale();
   }
 

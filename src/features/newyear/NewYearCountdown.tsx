@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { isNewYearCountdownActive } from "../seasonal/holidays";
 
 interface NewYearCountdownProps {
@@ -6,6 +6,8 @@ interface NewYearCountdownProps {
   onOpenPhone?: () => void;
   /** Hide during the sky-only finale, photo mode, or modals. */
   hidden?: boolean;
+  /** Fired once when the timer enters its last ten seconds. */
+  onTenSecondsLeft?: () => void;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -18,13 +20,35 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const NewYearCountdown: React.FC<NewYearCountdownProps> = ({
   onOpenPhone,
   hidden = false,
+  onTenSecondsLeft,
 }) => {
   const [now, setNow] = useState(() => Date.now());
+  const firedRef = useRef(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (hidden) return;
+    const date = new Date(now);
+    const jan1ThisYear = new Date(date.getFullYear(), 0, 1).getTime();
+    const justPassed =
+      date.getMonth() === 0 && date.getDate() <= 3 && now >= jan1ThisYear;
+    const target = justPassed
+      ? jan1ThisYear
+      : new Date(date.getFullYear() + 1, 0, 1).getTime();
+    const remaining = target - now;
+    if (remaining <= 10000 && remaining > 0) {
+      if (!firedRef.current) {
+        firedRef.current = true;
+        onTenSecondsLeft?.();
+      }
+    } else if (remaining > 10000) {
+      firedRef.current = false;
+    }
+  }, [now, hidden, onTenSecondsLeft]);
 
   if (hidden) return null;
   const date = new Date(now);

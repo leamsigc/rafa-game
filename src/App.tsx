@@ -71,6 +71,7 @@ import {
 } from "./features/newyear/FriendChatBubble";
 import { NewYearFinaleCredits } from "./features/newyear/NewYearFinaleCredits";
 import { NewYearCountdown } from "./features/newyear/NewYearCountdown";
+import { NewYearFullscreenTimer } from "./features/newyear/NewYearFullscreenTimer";
 import { PartyCountdown } from "./features/newyear/PartyCountdown";
 import { loadNyState, markNyPromptShown, type NyFriend } from "./features/newyear/nyStore";
 import { HalloweenTrickOrTreat } from "./features/seasonal/HalloweenTrickOrTreat";
@@ -418,6 +419,7 @@ export default function App() {
   const [showAlbum, setShowAlbum] = useState<boolean>(false);
   // New Year week: the hallway Happy Fone + the first-load invite prompt
   const [showPhone, setShowPhone] = useState<boolean>(false);
+  const [showFullscreenTimer, setShowFullscreenTimer] = useState<boolean>(false);
   /** True when the fone was pulled out via the HUD phone button (side dock). */
   const [phoneFromHud, setPhoneFromHud] = useState<boolean>(false);
   const [showNyInvite, setShowNyInvite] = useState<boolean>(false);
@@ -1789,7 +1791,7 @@ export default function App() {
   const [friendChat, setFriendChat] = useState<FriendChat | null>(null);
   const [finaleCredits, setFinaleCredits] = useState<boolean>(false);
   const [finaleCinematic, setFinaleCinematic] = useState<boolean>(false);
-  const pendingFriendRef = useRef<NyFriend | null>(null);
+  const pendingFriendsRef = useRef<NyFriend[]>([]);
 
   // ---- New Year party: session-only guests + the 10→0 countdown ----
   // Friends live ONLY in this session: close or reload the tab and they are
@@ -1802,6 +1804,8 @@ export default function App() {
   const partyDelayRef = useRef<number | null>(null);
   const partyTickRef = useRef<number | null>(null);
   const partyZeroRef = useRef<number | null>(null);
+  const partyCountdownRef = useRef<number | null>(null);
+  const midnightCountdownFiredRef = useRef(false);
 
   const clearPartyTimers = () => {
     if (partyDelayRef.current !== null) window.clearTimeout(partyDelayRef.current);
@@ -1842,26 +1846,70 @@ export default function App() {
     }, 6000);
   };
 
+  const startPartyCountdownNow = () => {
+    clearPartyTimers();
+    if (parkSceneRef.current?.isFinaleRunning()) return;
+    setPartyCountdown(10);
+    let left = 10;
+    partyTickRef.current = window.setInterval(() => {
+      left -= 1;
+      setPartyCountdown(left);
+      if (left <= 0) {
+        if (partyTickRef.current !== null) window.clearInterval(partyTickRef.current);
+        partyTickRef.current = null;
+        partyZeroRef.current = window.setTimeout(() => {
+          partyZeroRef.current = null;
+          setPartyCountdown(null);
+          parkSceneRef.current?.startPartyFinale(true);
+        }, 900);
+      }
+    }, 1000);
+  };
+
+  const handleMidnightCountdown = () => {
+    if (midnightCountdownFiredRef.current) return;
+    if (parkSceneRef.current?.isFinaleRunning()) return;
+    if (partyCountdownRef.current !== null) return;
+    midnightCountdownFiredRef.current = true;
+    startPartyCountdownNow();
+  };
+
   useEffect(() => clearPartyTimers, []);
+  useEffect(() => { partyCountdownRef.current = partyCountdown; }, [partyCountdown]);
 
   const handleFriendCalled = (friend: NyFriend) => {
-    pendingFriendRef.current = friend;
     setSessionInvited((prev) => (prev.includes(friend.id) ? prev : [...prev, friend.id]));
-    setIris("shrink");
+    pendingFriendsRef.current.push(friend);
+    // Start the iris wipe only when nothing is already in progress; otherwise
+    // the friend waits in the queue and is summoned once the current wipe
+    // finishes, so several friends can be called in a row.
+    setIris((prev) => (prev === null ? "shrink" : prev));
   };
 
   const handleIrisShrunk = () => {
-    // Behind the black: phone away, and the friend is already standing there.
-    handleClosePhone();
-    const friend = pendingFriendRef.current;
-    pendingFriendRef.current = null;
+    const friend = pendingFriendsRef.current.shift();
     if (friend) {
       parkSceneRef.current?.summonFriend(friend, stats.name);
-      // A guest just arrived — the party counts in from ten behind them.
-      schedulePartyCountdown();
     }
-    setIris("open");
+    // Keep the phone open while more friends are still being called, so their
+    // in-flight calls are not cancelled by unmounting the modal.
+    if (pendingFriendsRef.current.length === 0) {
+      handleClosePhone();
+    }
+    if (pendingFriendsRef.current.length > 0) {
+      setIris("shrink");
+    } else {
+      setIris("open");
+    }
   };
+  const handleIrisOpened = () => {
+    if (pendingFriendsRef.current.length > 0) {
+      setIris("shrink");
+    } else {
+      setIris(null);
+    }
+  };
+
 
   // Sync Breed & Collar color changes to 3D scene
   useEffect(() => {
@@ -4347,7 +4395,7 @@ export default function App() {
       {/* New Year week: Happy's phone — call friends, photos, daily journal */}
       {showPhone && (
         <PhoneModal
-          variant={phoneFromHud ? "side" : "centered"}
+          variant={phoneFromHud || partyCountdown !== null ? "side" : "centered"}
           dogName={stats.name}
           onClose={handleClosePhone}
           onOpenPhotos={() => {
@@ -4363,7 +4411,7 @@ export default function App() {
       {iris && (
         <CallIrisWipe
           mode={iris}
-          onDone={iris === "shrink" ? handleIrisShrunk : () => setIris(null)}
+          onDone={iris === "shrink" ? handleIrisShrunk : handleIrisOpened}
         />
       )}
       {/* Cinematic letterbox: black bars slide in while the fireworks finale
@@ -4383,14 +4431,43 @@ export default function App() {
       />
       {/* The visiting friend's line — big and readable at the screen bottom. */}
       <FriendChatBubble chat={friendChat} />
+      {sessionInvited.length > 0 && (
+        <div className="pointer-events-auto fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-2xl border border-amber-300/50 bg-[#0f172a]/95 px-4 py-3 shadow-xl shadow-black/40 backdrop-blur-md">
+          <p className="mb-2 text-center text-[11px] font-black uppercase tracking-[0.18em] text-amber-300">
+            🍽️ Party table
+          </p>
+          <div className="flex gap-2">
+            {["🍕 Pizza", "🎂 Cake", "🍪 Treats"].map((food) => (
+              <button
+                key={food}
+                onClick={() => {
+                  setStats((prev) => ({
+                    ...prev,
+                    happiness: Math.min(100, prev.happiness + 5),
+                    energy: Math.min(100, prev.energy + 5),
+                  }));
+                  showToast(`Ate ${food}! 🍽️`);
+                }}
+                className="rounded-xl bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-100 transition hover:bg-amber-500/40 active:scale-95"
+              >
+                {food}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {/* The party counts in at the very bottom: 10… 9… 8… and at zero the
           fireworks finale takes over the sky. */}
       <PartyCountdown seconds={partyCountdown} />
       {/* Live New Year countdown — steps aside for the sky-only finale. */}
       <NewYearCountdown
         hidden={finaleCinematic || photoMode || menuVisible || anyModalOpen}
-        onOpenPhone={handleOpenPhoneFromHud}
+        onOpenPhone={() => setShowFullscreenTimer(true)}
+        onTenSecondsLeft={handleMidnightCountdown}
       />
+      {showFullscreenTimer && (
+        <NewYearFullscreenTimer onClose={() => setShowFullscreenTimer(false)} />
+      )}
       {/* Fireworks finale: the credits reel closes the visit. */}
       <NewYearFinaleCredits
         active={finaleCredits}
