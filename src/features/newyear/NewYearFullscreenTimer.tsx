@@ -133,13 +133,14 @@ export const NewYearFullscreenTimer: React.FC<{ onClose: () => void }> = ({ onCl
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl rounded-3xl border-4 border-amber-300/60 bg-[#0f172a]/95 px-6 py-8 text-center shadow-2xl shadow-amber-500/30 backdrop-blur-md"
+        className="flex h-full w-full flex-col items-center justify-center rounded-3xl border-4 border-amber-300/60 bg-[#0f172a]/95 px-6 py-8 text-center shadow-2xl shadow-amber-500/30 backdrop-blur-md"
         onClick={(e) => e.stopPropagation()}
+        style={{ resize: "both", overflow: "auto" }}
       >
         <p className="text-sm font-black uppercase tracking-[0.24em] text-amber-300 sm:text-base">
           🎆 {year} starts in
         </p>
-        <p className="mt-4 flex items-center justify-center gap-2 text-5xl font-black tabular-nums text-white sm:text-7xl">
+        <p className="mt-4 flex items-center justify-center gap-2 text-[18vw] font-black tabular-nums text-white leading-none">
           <span>{days}</span>
           <span className="text-amber-300/50">:</span>
           <span>{pad(hours)}</span>
