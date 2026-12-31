@@ -1755,6 +1755,10 @@ export default function App() {
       setActiveMiniGame("treatCatch");
     };
 
+    scene.onFriendClicked = (name) => {
+      showToast(`${name}: "Once upon a time, a happy dog found a magical park..." 🐾`);
+    };
+
     return () => {
       scene.destroy();
       parkSceneRef.current = null;

@@ -361,6 +361,7 @@ export class ParkScene {
   private parkFriends: ParkFriend[] = [];
   private partyTableGroup: THREE.Group = new THREE.Group();
   public onPartyTableClicked?: () => void;
+  public onFriendClicked?: (name: string) => void;
   private friendBubbleTimer = 0;
   private friendBubbleFor: ParkFriend | null = null;
   /** The visitor's line as a big readable bubble pinned to the screen bottom. */
@@ -11518,18 +11519,84 @@ export class ParkScene {
       leg.castShadow = true;
       g.add(leg);
     }
-    // food items
-    const foods = [0xff6b6b, 0xffd93d, 0x6bcb77, 0x4d96ff];
-    foods.forEach((c, i) => {
-      const a = (i / foods.length) * Math.PI * 2;
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(0.18, 12, 12),
-        new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 })
-      );
-      m.position.set(Math.cos(a) * 0.5, 0.95, Math.sin(a) * 0.5);
-      m.castShadow = true;
-      g.add(m);
-    });
+    // food items — high-detail (not just balls)
+    const makeFood = (kind: number, angle: number) => {
+      const grp = new THREE.Group();
+      const x = Math.cos(angle) * 0.55;
+      const z = Math.sin(angle) * 0.55;
+      grp.position.set(x, 0.85, z);
+      if (kind === 0) {
+        // pizza slice
+        const slice = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.28, 0.06, 6, 1, false, 0, Math.PI / 2.5),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 })
+        );
+        slice.rotation.x = Math.PI / 2;
+        slice.castShadow = true;
+        grp.add(slice);
+        const topping = new THREE.Mesh(
+          new THREE.SphereGeometry(0.06, 8, 8),
+          new THREE.MeshStandardMaterial({ color: 0xef4444 })
+        );
+        topping.position.set(0.1, 0.06, 0.05);
+        grp.add(topping);
+      } else if (kind === 1) {
+        // cake
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.22, 0.18, 16),
+          new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.5 })
+        );
+        base.castShadow = true;
+        grp.add(base);
+        const top = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+        );
+        top.position.y = 0.12;
+        grp.add(top);
+        const cherry = new THREE.Mesh(
+          new THREE.SphereGeometry(0.05, 8, 8),
+          new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+        );
+        cherry.position.y = 0.18;
+        grp.add(cherry);
+      } else if (kind === 2) {
+        // bone treat
+        const bone = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.05, 0.4, 8),
+          new THREE.MeshStandardMaterial({ color: 0xf5f5dc, roughness: 0.7 })
+        );
+        bone.rotation.z = Math.PI / 2;
+        bone.castShadow = true;
+        grp.add(bone);
+        for (const sx of [-0.2, 0.2]) {
+          const knob = new THREE.Mesh(
+            new THREE.SphereGeometry(0.09, 8, 8),
+            new THREE.MeshStandardMaterial({ color: 0xf5f5dc, roughness: 0.7 })
+          );
+          knob.position.set(sx, 0, 0);
+          grp.add(knob);
+        }
+      } else {
+        // steak
+        const steak = new THREE.Mesh(
+          new THREE.BoxGeometry(0.35, 0.08, 0.22),
+          new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.6 })
+        );
+        steak.castShadow = true;
+        grp.add(steak);
+        const grill = new THREE.Mesh(
+          new THREE.BoxGeometry(0.36, 0.02, 0.23),
+          new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.8 })
+        );
+        grill.position.y = -0.05;
+        grp.add(grill);
+      }
+      g.add(grp);
+    };
+    for (let i = 0; i < 4; i++) {
+      makeFood(i, (i / 4) * Math.PI * 2);
+    }
     g.position.set(0, 0, -4);
     g.visible = false;
     this.partyTableGroup = g;
@@ -14172,6 +14239,22 @@ export class ParkScene {
       return; // swallow the click during tabletop play
     }
 
+    // 1. Check Dog Click (Petting with heart particles)
+    const dogIntersects = raycaster.intersectObject(this.dog.group, true);
+    if (dogIntersects.length > 0) {
+      this.triggerPetAffection();
+      if (this.onPetClicked) this.onPetClicked();
+      return;
+    }
+    // Talking to a visiting friend: they share a little story.
+    for (const f of this.parkFriends) {
+      if (raycaster.intersectObject(f.model.group, true).length > 0) {
+        sound.playButtonTap();
+        if (this.onFriendClicked) this.onFriendClicked(f.name);
+        return;
+      }
+    }
+
     // Party table: appears once a friend is in the park; opens the treat-catch game.
     if (this.partyTableGroup && this.partyTableGroup.visible) {
       const tableHits = raycaster.intersectObject(this.partyTableGroup, true);
@@ -14182,13 +14265,6 @@ export class ParkScene {
       }
     }
 
-    // 1. Check Dog Click (Petting with heart particles)
-    const dogIntersects = raycaster.intersectObject(this.dog.group, true);
-    if (dogIntersects.length > 0) {
-      this.triggerPetAffection();
-      if (this.onPetClicked) this.onPetClicked();
-      return;
-    }
 
     if (this.viewMode === "house") {
       // Edit mode intercepts taps for object selection (double-tap spins)
