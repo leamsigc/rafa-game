@@ -359,6 +359,8 @@ export class ParkScene {
 
   // ---- New Year week: friends summoned from the Happy Fone ----
   private parkFriends: ParkFriend[] = [];
+  private partyTableGroup: THREE.Group = new THREE.Group();
+  public onPartyTableClicked?: () => void;
   private friendBubbleTimer = 0;
   private friendBubbleFor: ParkFriend | null = null;
   /** The visitor's line as a big readable bubble pinned to the screen bottom. */
@@ -869,6 +871,7 @@ export class ParkScene {
 
     // 5. Park Environment (Lawn, Fences, Dog House, Agility Obstacles)
     this.setupParkEnvironment();
+    this.setupPartyTable();
 
     // 6. House Rooms Interior (Living Room + Kitchen)
     if (initialBedColors) {
@@ -11493,8 +11496,49 @@ export class ParkScene {
     this.friendBubbleFor = this.parkFriends.find((f) => f.name === name) ?? null;
   }
 
+  private setupPartyTable() {
+    const g = new THREE.Group();
+    // table top
+    const top = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.2, 1.2, 0.12, 24),
+      new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.7 })
+    );
+    top.position.y = 0.75;
+    top.castShadow = true;
+    top.receiveShadow = true;
+    g.add(top);
+    // legs
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const leg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 0.75, 8),
+        new THREE.MeshStandardMaterial({ color: 0x5a3a1b, roughness: 0.8 })
+      );
+      leg.position.set(Math.cos(a) * 0.9, 0.375, Math.sin(a) * 0.9);
+      leg.castShadow = true;
+      g.add(leg);
+    }
+    // food items
+    const foods = [0xff6b6b, 0xffd93d, 0x6bcb77, 0x4d96ff];
+    foods.forEach((c, i) => {
+      const a = (i / foods.length) * Math.PI * 2;
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 12, 12),
+        new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 })
+      );
+      m.position.set(Math.cos(a) * 0.5, 0.95, Math.sin(a) * 0.5);
+      m.castShadow = true;
+      g.add(m);
+    });
+    g.position.set(0, 0, -4);
+    g.visible = false;
+    this.partyTableGroup = g;
+    this.parkGroup.add(g);
+  }
+
   /** Friends greet Happy face-to-face, then stroll the park. */
   private updateParkFriends(delta: number, elapsed: number) {
+    if (this.partyTableGroup) this.partyTableGroup.visible = this.parkFriends.length > 0;
     this.parkFriends.forEach((f) => {
       f.model.update(delta, elapsed);
       const pos = f.model.group.position;
@@ -14126,6 +14170,16 @@ export class ParkScene {
         }
       }
       return; // swallow the click during tabletop play
+    }
+
+    // Party table: appears once a friend is in the park; opens the treat-catch game.
+    if (this.partyTableGroup && this.partyTableGroup.visible) {
+      const tableHits = raycaster.intersectObject(this.partyTableGroup, true);
+      if (tableHits.length > 0) {
+        sound.playButtonTap();
+        if (this.onPartyTableClicked) this.onPartyTableClicked();
+        return;
+      }
     }
 
     // 1. Check Dog Click (Petting with heart particles)

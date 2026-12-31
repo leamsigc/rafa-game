@@ -1750,6 +1750,11 @@ export default function App() {
       setShowPhone(true);
     };
 
+    scene.onPartyTableClicked = () => {
+      sound.playButtonTap();
+      setActiveMiniGame("treatCatch");
+    };
+
     return () => {
       scene.destroy();
       parkSceneRef.current = null;
@@ -4431,31 +4436,6 @@ export default function App() {
       />
       {/* The visiting friend's line — big and readable at the screen bottom. */}
       <FriendChatBubble chat={friendChat} />
-      {sessionInvited.length > 0 && (
-        <div className="pointer-events-auto fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-2xl border border-amber-300/50 bg-[#0f172a]/95 px-4 py-3 shadow-xl shadow-black/40 backdrop-blur-md">
-          <p className="mb-2 text-center text-[11px] font-black uppercase tracking-[0.18em] text-amber-300">
-            🍽️ Party table
-          </p>
-          <div className="flex gap-2">
-            {["🍕 Pizza", "🎂 Cake", "🍪 Treats"].map((food) => (
-              <button
-                key={food}
-                onClick={() => {
-                  setStats((prev) => ({
-                    ...prev,
-                    happiness: Math.min(100, prev.happiness + 5),
-                    energy: Math.min(100, prev.energy + 5),
-                  }));
-                  showToast(`Ate ${food}! 🍽️`);
-                }}
-                className="rounded-xl bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-100 transition hover:bg-amber-500/40 active:scale-95"
-              >
-                {food}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       {/* The party counts in at the very bottom: 10… 9… 8… and at zero the
           fireworks finale takes over the sky. */}
       <PartyCountdown seconds={partyCountdown} />
