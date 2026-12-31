@@ -109,6 +109,14 @@ export const NewYearFullscreenTimer: React.FC<{ onClose: () => void }> = ({ onCl
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    const el = document.documentElement;
+    if (el.requestFullscreen) void el.requestFullscreen().catch(() => {});
+    return () => {
+      if (document.fullscreenElement && document.exitFullscreen) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+
   const date = new Date(now);
   const jan1ThisYear = new Date(date.getFullYear(), 0, 1).getTime();
   const justPassed = date.getMonth() === 0 && date.getDate() <= 3 && now >= jan1ThisYear;
